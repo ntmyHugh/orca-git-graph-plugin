@@ -1287,6 +1287,91 @@ test('App renders mhutchie table rows, multi-lane graph width, typed ref pills, 
   await waitFor(() => adapter.callsOf('getGraphData').some((call) => (call.input as { limit: number }).limit === 200), 'load more limit')
 })
 
+test('Selected/collapsed/hover/detail rows keep the graph column transparent so lanes stay continuous', async () => {
+  const css = readRepo('src/graph-next/main.css')
+  const transparencyRule = css.match(/#commitTable td\.col-graph,\s*#commitDetails td\.commitDetailsGraphCell\s*\{([^}]*)\}/)
+  assert.ok(transparencyRule, 'graph-cell transparency rule exists')
+  assert.match(transparencyRule[1], /background-color:\s*transparent\s*!important/)
+  assert.match(transparencyRule[1], /background-image:\s*none\s*!important/)
+  assert.match(transparencyRule[1], /animation:\s*none\s*!important/)
+  // Non-graph cells keep the row highlights (selected + hover + expanded details).
+  assert.match(
+    css,
+    /#commitTable tr\.commit\.selected td,\s*#commitTable tr\.unsavedChanges\.selected td\s*\{[^}]*background-color:\s*var\(--gg-selection-bg\)/
+  )
+  assert.match(css, /#commitTable tr\.commit:hover td,[\s\S]*?background-color:\s*rgba\(128, 128, 128, 0\.15\)/)
+  assert.match(css, /#commitTable tr\.commit\.commitDetailsOpen td\s*\{[^}]*background-color:\s*rgba\(128, 128, 128, 0\.25\)/)
+  // Invariant rule is declared after row-state rules, and the SVG stays behind the table.
+  const transparencyIndex = css.indexOf(transparencyRule[0])
+  assert.ok(transparencyIndex > css.indexOf('#commitTable tr.commit.selected td'))
+  assert.ok(transparencyIndex > css.indexOf('#commitTable tr.commit.commitDetailsOpen:hover td'))
+  assert.ok(transparencyIndex > css.indexOf('#commitDetails td {'))
+  assert.match(css, /#commitGraph\s*\{[^}]*z-index:\s*0/)
+  assert.match(css, /#commitTable\s*\{[^}]*z-index:\s*1/)
+
+  // Computed precedence check with the real declarations extracted from main.css.
+  const probeCss =
+    '#commitTable tr.commit.selected td { background-color: rgb(10, 20, 30); }\n' +
+    '#commitTable tr.commit:hover td { background-color: rgba(128, 128, 128, 0.15); }\n' +
+    '#commitTable tr.commit.commitDetailsOpen td { background-color: rgba(128, 128, 128, 0.25); }\n' +
+    '#commitDetails td { background-color: rgba(128, 128, 128, 0.1); }\n' +
+    transparencyRule[0]
+  const probe = new JSDOM(
+    '<style>' +
+      probeCss +
+      '</style><div id="commitTable"><table><tbody><tr class="commit selected">' +
+      '<td class="col-graph"></td><td class="col-desc"></td></tr></tbody></table></div>' +
+      '<table><tbody><tr id="commitDetails"><td class="commitDetailsGraphCell"></td>' +
+      '<td class="commitDetailsCell"></td></tr></tbody></table>',
+    { pretendToBeVisual: true }
+  )
+  doms.push(probe)
+  const pdoc = probe.window.document
+  const selectedGraph = pdoc.querySelector('tr.selected td.col-graph') as HTMLElement
+  const selectedDesc = pdoc.querySelector('tr.selected td.col-desc') as HTMLElement
+  const detailGraph = pdoc.querySelector('#commitDetails td.commitDetailsGraphCell') as HTMLElement
+  const detailCell = pdoc.querySelector('#commitDetails td.commitDetailsCell') as HTMLElement
+  assert.equal(probe.window.getComputedStyle(selectedGraph).backgroundColor, 'rgba(0, 0, 0, 0)')
+  assert.equal(probe.window.getComputedStyle(detailGraph).backgroundColor, 'rgba(0, 0, 0, 0)')
+  assert.equal(probe.window.getComputedStyle(selectedDesc).backgroundColor, 'rgb(10, 20, 30)')
+  assert.equal(probe.window.getComputedStyle(detailCell).backgroundColor, 'rgba(128, 128, 128, 0.1)')
+
+  // Runtime DOM: expand a multi-lane commit and collapse it again; the selected row keeps
+  // its highlight on text cells while the graph cell remains empty/transparent and lanes render.
+  const { doc } = await createHarness()
+  const content = doc.getElementById('content') as HTMLElement
+  assert.ok(content.querySelector('#commitGraph') && content.querySelector('#commitTable'))
+  const lanesBefore = doc.querySelectorAll('#commitGraph path.line').length
+  assert.ok(lanesBefore > 0, 'multi-lane graph paths rendered')
+  click(doc.querySelector('tr.commit') as HTMLElement)
+  await waitFor(() => doc.querySelector('#commitDetails .inline-detail-meta'), 'detail expanded')
+  const expandedRow = doc.querySelector('tr.commit.selected') as HTMLElement
+  assert.ok(expandedRow, 'expanded row is selected')
+  assert.ok(expandedRow.classList.contains('commitDetailsOpen'))
+  const expandedGraphCell = expandedRow.querySelector('td.col-graph') as HTMLElement
+  assert.equal(expandedGraphCell.innerHTML, '', 'graph cell has no overlay element')
+  assert.equal(expandedGraphCell.getAttribute('style'), null)
+  const detailGraphCell = doc.querySelector('#commitDetails td.commitDetailsGraphCell') as HTMLElement
+  assert.ok(detailGraphCell, 'inline detail has its own graph continuation cell')
+  assert.equal(detailGraphCell.innerHTML, '')
+  assert.ok(doc.querySelectorAll('#commitGraph path.line').length > 0, 'lanes render while expanded')
+  // Collapse by clicking the selected row again.
+  click(expandedRow)
+  await waitFor(() => !doc.getElementById('commitDetails'), 'detail collapsed')
+  const collapsedRow = doc.querySelector('tr.commit.selected') as HTMLElement
+  assert.ok(collapsedRow, 'collapsed row stays selected')
+  assert.equal(collapsedRow.classList.contains('commitDetailsOpen'), false)
+  const collapsedGraphCell = collapsedRow.querySelector('td.col-graph') as HTMLElement
+  assert.equal(collapsedGraphCell.innerHTML, '', 'collapsed selected graph cell is empty')
+  assert.equal(collapsedGraphCell.getAttribute('style'), null)
+  // Simulated hover/context-menu/located states must not add backgrounds to the graph cell either.
+  collapsedRow.classList.add('contextMenuActive', 'located')
+  assert.equal(collapsedGraphCell.getAttribute('style'), null)
+  assert.ok(doc.querySelectorAll('#commitGraph path.line').length > 0, 'lanes stay rendered after collapse')
+  const graphSvg = doc.querySelector('#commitGraph svg') as SVGSVGElement
+  assert.ok(graphSvg && graphSvg.getAttribute('width') && Number(graphSvg.getAttribute('width')) > 64)
+})
+
 test('App column hide/show via table header menu and settings updates colspan and persistence', async () => {
   const { doc, adapter } = await createHarness()
   const header = doc.getElementById('tableColHeaders') as HTMLElement

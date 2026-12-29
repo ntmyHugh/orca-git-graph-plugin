@@ -715,6 +715,17 @@ body.unableToLoad p {
   background-color: rgba(128, 128, 128, 0.35);
 }
 
+/* The graph SVG sits behind the commit table (#commitGraph is z-index 0, #commitTable is
+   z-index 1). Row-state backgrounds may cover the text columns, but the graph column and the
+   inline-detail graph continuation cell must stay transparent so the lanes and nodes remain
+   continuous through selected, hovered, compare/located, collapsed and expanded rows. */
+#commitTable td.col-graph,
+#commitDetails td.commitDetailsGraphCell {
+  background-color: transparent !important;
+  background-image: none !important;
+  animation: none !important;
+}
+
 #commitDetailsSummary {
   position: absolute;
   left: 0;
