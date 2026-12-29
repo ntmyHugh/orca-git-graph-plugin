@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <link rel="stylesheet" href="./ui-next/codicons.css" />
+    <link rel="stylesheet" href="./ui-next/ui-next.css" />
+    <link rel="stylesheet" href="./panel.css" />
+  </head>
+  <body>
+    <div id="workbench" class="monaco-workbench windows vs">
+      <header class="topbar scm-pane-header" role="banner">
+        <span class="title">Source Control</span>
+        <div id="title-actions" class="actions title-actions"></div>
+      </header>
+      <div id="progress-slot" class="progress-slot"></div>
+      <main id="root" class="content scm-view" role="main" aria-label="Source Control">
+        <div id="scope-slot" class="scope-slot"></div>
+        <div id="banners-slot" class="panel-banners"></div>
+        <div id="empty-slot" class="empty-slot" hidden></div>
+        <div id="list-host" class="list-host"></div>
+        <div id="toast-root" class="toast-root" role="region" aria-label="Notifications" aria-live="polite"></div>
+      </main>
+      <footer class="status">
+        <span id="status-main">Source Control (Ctrl+Shift+G)</span>
+        <span id="status-msg"></span>
+      </footer>
+      <div id="menu-layer" class="overlay-layer" hidden></div>
+      <div id="modal-root"></div>
+    </div>
+    <script src="./ui-core.js"></script>
+    <script src="./ui-next/icons.js"></script>
+    <script src="./ui-next/theme.js"></script>
+    <script src="./ui-next/primitives.js"></script>
+    <script src="./ui-next/scm.js"></script>
+    <script src="./ui-next/panel-runtime.js"></script>
+    <script src="./ui-next/panel-app.js"></script>
+    <script src="./panel.js"></script>
+  </body>
+</html>

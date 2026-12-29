@@ -1,0 +1,174 @@
+# Git Graph for Orca
+
+VSCode-style **Source Control** and **Git Graph** for Orca worktrees, with a
+source-first Git Diff editor, local/remote helpers, SSH authentication options and
+automatic remote helper deployment.
+
+## Install and build
+
+Requirements: Orca with plugin support and Node.js 20.6+ for plugin development.
+
+```sh
+npm install
+npm run build              # build:helper + build:ui + build:graph-next
+orca plugin validate .
+orca plugin dev load .     # or: orca plugin install <folder-or-git-url>
+```
+
+After installing/enabling the plugin, open the **Source Control** panel from Orca's
+right sidebar or run **Git Graph: Open for Current Workspace**. Local workspaces work
+without any remote configuration.
+
+`node_modules/`, `.orca/` and `.orca-git-graph/` are development/runtime artifacts and
+are not part of the plugin's source distribution.
+
+## Features
+
+- **Source Control panel** (`src/panel.html` / `src/panel.css` / `src/panel.js`, built
+  on the VSCode-derived primitives in `src/ui-next/`): multi-repo and worktree sections
+  with main worktree pinned, focused worktree auto-follow, branch/tag checkout picker,
+  ahead/behind sync, Refresh, View Git Graph, More Actions, nested Changes/Staged file
+  tree with U/M/A/D/R badges, hover Discard/Stage/Unstage actions, commit message input
+  with Ctrl+Enter (Commit All / Commit Staged) and **Remote Mapping Settings…**.
+- **Git Graph editor** for `.orcg` documents (`src/graph-next/` → built
+  `src/graph-next/dist/index.html`, based on the MIT-licensed mhutchie/vscode-git-graph
+  v1.4.6 web UI with an Orca adapter): SVG swimlanes, HEAD/merge/revert markers, emoji
+  shortcodes, ref pills, commit tooltip, inline commit details with nested Files Changed
+  tree and diff open/copy actions, compare, Code Review viewed markers, branch filters,
+  Find, context menus for branch/tag/stash/commit/remote operations, repository
+  switching, Repository Settings (remotes, Remote Execution mapping, Issue Linking, PR
+  URLs, columns, palette, config export), commit archive via `graph.archive` (local
+  zip/tar), and the **Git Graph: Open for Current Workspace** command.
+- **Git Diff editor** for `.orcdiff` documents (`src/editor/` → built `ui/editor.html`):
+  isolated-frame offline Monaco DiffEditor in the main editor area with inline and
+  side-by-side views, word-level highlights, syntax highlighting, Fold unchanged /
+  Ignore whitespace, previous/next change navigation, theme sync with Orca tokens and
+  optional raw patch view. Source Control file clicks reuse one preview diff tab (see
+  Preview reuse below).
+- **Session-aware scope**: bot/chat/worker sessions can span repositories; bot home
+  folders are only anchors (never shown as repos or scanned for git), and the panel
+  resolves focused/base workspace scope roots with recent-activity limits. Other dirty
+  repos are grouped separately and clean unrelated repos are excluded. A scope/session
+  picker and persisted `sourceControl.sessionKey` / `sourceControl.scopeRoot` are
+  provided; when no session mapping is available, local focused behavior is used.
+- **Remote mapped mode**: with an opt-in mapping, Source Control and Git Graph show a
+  `Remote helper (SSH)` badge and the remote environment label. Session discovery uses
+  typed read-only helper `repo.discover` + `status.batch` RPCs bounded to resolved scope
+  roots; remote reads/writes run through the helper; `graph.open`/`sc.openDiff` write
+  visible `.orca-git-graph/` descriptors (local, focused remote, or local bridge for
+  unfocused/discovered remote repos) and never create hidden remote tabs. See
+  [docs/remote-helper.md](docs/remote-helper.md) for setup, security and limits.
+- **SSH connection configuration** (Remote Mapping Settings → SSH section): alias mode
+  (`sshTarget`) or explicit host mode (`sshHost` + `sshPort` default 22 + `sshUser`),
+  auth method `agent` / `key` (local absolute `keyPath`) / `password`, write-only
+  password and key-passphrase fields with saved-only indicators and Clear options.
+  Secrets are stored only through Orca plugin secrets (`secrets:own`), never in
+  `tempRemoteHosts` JSON/settings/metadata/logs/frame payloads; snapshots expose only
+  `hasPassword`/`hasKeyPassphrase`. Key auth uses `-i <keyPath> -o IdentitiesOnly=yes`
+  with `BatchMode=yes` (askpass when a passphrase is saved); password auth uses
+  `SSH_ASKPASS` + `SSH_ASKPASS_REQUIRE=force` + `PreferredAuthentications=password,keyboard-interactive`
+  (no BatchMode). `ssh -4` is used first with a one-time fallback; POSIX
+  `ControlMaster=auto`/`ControlPersist=120` is used with fallback, and native Windows
+  OpenSSH (no AF_UNIX ControlMaster) has it disabled by default. Host-key checking and
+  `known_hosts` are never disabled. Password/passphrase auth needs OpenSSH 8.4+
+  (Windows OpenSSH 8.6+) for `SSH_ASKPASS_REQUIRE=force`; old clients show a clear
+  auth hint.
+- **Automatic / one-click helper deployment**: Remote Mapping Settings adds an
+  `Auto-deploy helper when missing/outdated` checkbox (default on), a `Deploy helper`
+  button and a progress/result/error status area. The worker packages local
+  `dist/helper` in pure Node (all helper files preserved with `helper/...` layout,
+  version/hash manifest, in-memory tar.gz, no local tar/scp), probes POSIX/git/`$HOME`/
+  Node >= 20 (explicit `nodePath` or auto-detection via `PATH`/nvm/common locations),
+  validates or defaults `helperPath` (`$HOME/.local/share/orca-git-graph/helper/adapters/remote-helper/helper/main.js`),
+  uploads over SSH stdin, extracts/verifies/backs up (`helper.bak-YYYYMMDD-HHMMSS`,
+  keeping old backups)/atomically replaces with temp cleanup, verifies helper `hello`,
+  and auto-fills/persists resolved `helperPath`/`nodePath`. Save saves config first
+  then deploys with `ifNeeded` skipping when hashes/version match; explicit Deploy saves
+  the form then forces deployment; deploy errors do not corrupt saved config. Manual
+  `npm run build:helper` + `scp -r dist/helper` remains the fallback when auto-deploy is
+  disabled or the remote base is not writable.
+- **Preview tab reuse**: settings `preview.reuseDiffTab` and `preview.reuseGraphTab`
+  (defaults `true`) control whether Graph/Diff opens reuse `.orca-git-graph/preview.orcg`
+  / `.orca-git-graph/diffs/preview.orcdiff` or use unique per-target descriptor paths.
+  Toggles are available in Git Graph Repository Settings → General, the Source Control
+  Views menu and Remote Mapping Settings, and in the Orca plugin settings page.
+  Concurrent opens are serialized; a reused descriptor updates readers via
+  `graph.updated`/`diff.updated`/document change. If a reused diff tab is moved to a
+  split group, the active group gets a new preview tab.
+- **Local/remote execution model**: local workspaces use only the local execution
+  host; non-local host ids are rejected for local git/fs/metadata work unless the
+  remote feature gate matches a mapping. The helper is a Node.js >= 20 zero-dependency
+  typed NDJSON JSON-RPC v2 process (`--stdio --allow-root`) with allow-root realpath
+  containment, traversal/symlink/option-injection rejection, fixed argv/env and no
+  shell/exec RPC. Writes are serialized per repo and never auto-retry; timeouts/disconnects
+  return structured `uncertain` errors. `remoteExecution.mode = "standard"` disables
+  the local helper for a future service-hosted deployment.
+- **Popup/menu behavior**: dropdowns and context menus close on blur, visibility change,
+  Escape and outside clicks; progress/error/success toasts are sticky where appropriate.
+  Large change lists are bounded/paginated with `Load more` and exact totals in the
+  status bar.
+
+## Remote setup quick reference
+
+1. Ensure local SSH to the remote host works non-interactively and its host key is in
+   `known_hosts`.
+2. Open **Remote Mapping Settings…** (Source Control panel or Git Graph Repository
+   Settings → Remote Mapping), select `helper` mode and add a mapping:
+   - `hostKey`: generated UUID; `matchHostId`: remote Orca host id;
+   - `pathPrefix`: e.g. `/srv/dev`; `allowRoots`: explicit roots such as
+     `/srv/dev/workspace` and `/srv/dev/orca/workspaces`;
+   - SSH connection: alias (`remote-server`) or explicit host/port/user;
+   - auth: Agent/SSH config, private key path, or password;
+   - `nodePath`/`helperPath` can be left blank for auto-detection/default deployment.
+3. Save (auto-deploys when enabled) or click **Deploy helper**; wait for the deployed
+   version/file/Node status. For manual deployment, see
+   [docs/remote-helper.md](docs/remote-helper.md).
+4. Open a matched remote workspace or select it from the scope picker.
+
+Full remote configuration, helper protocol/security, deployment/backup/fallback and
+troubleshooting details are in [docs/remote-helper.md](docs/remote-helper.md).
+
+## Develop and test
+
+```sh
+npx tsc -p .              # type-check src against generated Orca typings
+npm run build:helper      # compile the deployable remote helper to dist/helper
+npm run build:ui          # Vite-build Monaco Git Diff assets to ui/
+npm run build:graph-next  # Vite-build the live Git Graph editor to src/graph-next/dist/
+npm run build             # all three builds
+orca plugin validate .    # validate manifest
+orca plugin check .       # validate + check custom editors/panels
+orca plugin test .        # Node test suite (255 tests / 19 files at time of writing)
+```
+
+`orca plugin types .` regenerates typings in `.orca/types/`. Orca transpiles worker and
+panel scripts when they load; rebuild `ui/` and `src/graph-next/dist/` after changing
+editor sources, then run `orca plugin dev reload .` (or reload the installed plugin).
+
+## Architecture and documentation
+
+- `src/model.ts`, `src/ui-core.js`, `src/graph-layout.ts`: data model/parsers, shared UI
+  helpers and the VSCode Source Control Graph swimlane layout (MIT).
+- `src/core/`: typed execution-host contract, shared local/remote git read/write ops,
+  metadata `.orcg`/`.orcdiff` handling, helper protocol, remote config validation,
+  session scope and porcelain v2 parsing.
+- `src/adapters/remote-helper/`: deployable helper engine, pure Node bundler,
+  auto-deploy flow, persistent SSH stdio transport, shared SSH command runner and typed
+  helper client. `src/adapters/session-inventory/`: optional read-only Orca CLI probe
+  for session inventory. Only `src/worker-remote.ts` imports these adapters.
+- `src/worker.ts` / `src/worker-remote.ts` / `src/protocol.ts`: Orca worker composition,
+  routing and protocol types.
+- `src/graph-next/`: live mhutchie v1.4.6-based Git Graph editor (see
+  [src/graph-next/README.md](src/graph-next/README.md) and
+  [src/graph-next/THIRD_PARTY_NOTICES.md](src/graph-next/THIRD_PARTY_NOTICES.md)).
+- `src/ui-next/`: VSCode-derived UI primitives and Source Control templates (see
+  [src/ui-next/README.md](src/ui-next/README.md) and
+  [src/ui-next/THIRD_PARTY_NOTICES.md](src/ui-next/THIRD_PARTY_NOTICES.md)).
+- `src/editor/`: isolated Monaco Git Diff editor.
+- `docs/reference/mhutchie-1.4.6/` and `references/vscode-ui/`: unmodified upstream
+  MIT/CC-BY reference sources and manifests; `licenses/` and [NOTICE](NOTICE) contain
+  the corresponding license texts and attribution.
+
+Upstream attribution: mhutchie/vscode-git-graph v1.4.6 (MIT), Microsoft Visual Studio
+Code UI/codicons (MIT / CC-BY-4.0) and Monaco Editor (MIT). No code from mhutchie
+v1.5.0+ or v1.30.0 is included.

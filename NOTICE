@@ -1,0 +1,113 @@
+Third-party notices for the orca-git-graph-plugin
+=================================================
+
+1. mhutchie/vscode-git-graph v1.4.6 — MIT License
+-------------------------------------------------
+
+Reference source: https://github.com/mhutchie/vscode-git-graph
+Tag: v1.4.6
+Commit: e56379d616f8b0b8ee075497948131c31639f6b1
+Tree: d118fee883d85175468bf7b65567981a8ebc7e05
+Copyright: Copyright (c) 2019-present, mhutchie
+
+The complete, unmodified reference source and the original LICENSE are kept
+outside the plugin runtime under `docs/reference/mhutchie-1.4.6/` (see
+`SOURCE.md` there for hashes and download details). A verbatim copy of the MIT
+license is included at `licenses/mhutchie-vscode-git-graph-v1.4.6-MIT.txt`.
+Adapted with per-file attribution comments/headers:
+
+- `src/graph-next/` (live P3 Git Graph editor, built to `src/graph-next/dist/`
+  and wired through the `git-graph` custom editor): wholesale port of the
+  v1.4.6 web frontend — `web/main.ts` (table/column resize/inline detail/file
+  tree/context menu/dialog/form/ref validation), `web/graph.ts` (whole-SVG
+  lane renderer), `web/dropdown.ts` (filtered dropdown), `media/main.css`,
+  `media/dropdown.css`, and the inline `svgIcons` set — adapted to our Orca
+  adapter and extended with this plugin's own 1.30-level features. See
+  `src/graph-next/THIRD_PARTY_NOTICES.md` for the file-level map. The
+  hand-written previous editor is preserved for rollback in `src/graph-legacy.*`
+  (and `src/graph.*`).
+- `src/ui-core.js`: date formatting modes (Date & Time / Date Only / Relative),
+  ref-name validation, context-menu boundary positioning, ref-list folding.
+- `src/graph.js` / `src/graph.css` / `src/panel.js`: inline-SVG icon geometry
+  from the 1.4.6 `svgIcons` set (branch/tag/close/alert/openFolder/closedFolder/file),
+  ref-name validation hints, context-menu placement, compact-folder and
+  file-tree icon patterns, and baseline table/inline-detail styling metrics.
+
+License text (MIT):
+
+MIT License
+
+Copyright (c) 2019-present, mhutchie
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+Note: v1.5.0 and later of mhutchie/vscode-git-graph are NOT MIT licensed and
+no code or assets from those versions (including v1.30.0) are copied here.
+
+2. Microsoft Visual Studio Code — MIT License
+---------------------------------------------
+
+The plugin's Git Graph swimlane layout (`src/graph-layout.ts`) was adapted from
+VSCode's `src/vs/workbench/contrib/scm/browser/scmHistory.ts` (MIT License,
+Copyright (c) Microsoft Corporation), reviewed at commit
+8234b3c8f7582ecdf78bc817d85df5e9ff373cab.
+
+3. monaco-editor 0.57.0 — MIT License
+-------------------------------------
+
+Source: https://github.com/microsoft/monaco-editor (npm package `monaco-editor`
+0.57.0, bundled offline into `ui/assets/` by Vite for the isolated Git Diff
+custom editor). Copyright (c) Microsoft Corporation. Licensed under the MIT
+License. The full license text is included at `licenses/monaco-editor.txt` and
+Monaco's bundled third-party notices are at
+`licenses/monaco-editor-third-party.txt`.
+
+The Git Diff editor (`src/editor/`) uses Monaco's standalone DiffEditor API as
+the VSCode diff engine; no source code from tienne.git-logs, GitToolbox or other
+community plugins is copied.
+
+4. Microsoft Visual Studio Code UI — P1/P2 VSCode UI rebuild
+------------------------------------------------------------
+
+Source: https://github.com/microsoft/vscode
+Tag / commit: 1.151.1 / 5333c1dd678257d8b3d71cbd683e0923ad2d3d0d
+Copyright: Copyright (c) Microsoft Corporation
+License: MIT — full text at `licenses/vscode.txt` (also
+`references/vscode-ui/LICENSE.txt`).
+
+The Source Control panel and shared UI foundation under `src/ui-next/`,
+`src/panel.html`, `src/panel.css`, `src/panel.js`, `src/panel-legacy.*` and the
+companion `references/vscode-ui/` reference tree are adapted from VSCode 1.151.1
+(MIT): codicons CSS/icon expressions, buttons, action bar/toolbar, progress bar,
+context menu/context view, icon labels, input box, find input, toggle/checkbox,
+list/tree virtualization helpers, Source Control view templates/styles, Git
+decoration and status bar action behaviour, and the Light/Dark 2026 theme token
+palettes used as the VSCode fallback. The reference tree (100 files: 98 upstream sources + SOURCE.md + UPSTREAM-MANIFEST.sha256), download
+method, commit and SHA-256 manifest are recorded in
+`references/vscode-ui/SOURCE.md` and `references/vscode-ui/UPSTREAM-MANIFEST.sha256`.
+
+Codicons: `src/ui-next/codicon.ttf` and `src/ui-next/codicons.css` come from
+`@vscode/codicons@0.0.46-54`
+(https://registry.npmjs.org/@vscode/codicons/-/codicons-0.0.46-54.tgz,
+SHA-256 13720cefd5f4f0253eba28438d330073e473763764a322dad63e0491f71d6b64).
+Icons are licensed CC-BY-4.0 (Copyright (c) Microsoft Corporation) — full text
+at `licenses/codicons-icons-CC-BY-4.0.txt`; codicon code is MIT — full text at
+`licenses/codicons-MIT.txt`. Font SHA-256:
+23be5166868149da1b899f16e28dc2ce84ba04fd75e7dce46de2185f8d33786b.
+See `src/ui-next/THIRD_PARTY_NOTICES.md` for the per-folder notice.

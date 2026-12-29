@@ -1,0 +1,161 @@
+{
+  "manifestVersion": 2,
+  "id": "git-graph",
+  "name": "Git Graph",
+  "version": "0.1.0",
+  "description": "VSCode-style Source Control and Git Graph for Orca worktrees, local, SSH and remote.",
+  "engines": {
+    "orca": ">=1.4.259"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "source-control",
+        "title": "Source Control",
+        "icon": "branch",
+        "entry": "src/panel.html",
+        "ui": "html"
+      }
+    ],
+    "customEditors": [
+      {
+        "id": "git-graph",
+        "title": "Git Graph",
+        "extensions": [
+          ".orcg"
+        ],
+        "entry": "src/graph-next/dist/index.html",
+        "frame": "isolated",
+        "priority": "default"
+      },
+      {
+        "id": "git-diff",
+        "title": "Git Diff",
+        "extensions": [
+          ".orcdiff"
+        ],
+        "entry": "ui/editor.html",
+        "frame": "isolated",
+        "priority": "default"
+      }
+    ],
+    "newFiles": [
+      {
+        "id": "new-git-graph",
+        "title": "Git Graph",
+        "extension": ".orcg",
+        "template": "templates/new-graph.orcg"
+      }
+    ],
+    "commands": [
+      {
+        "id": "git-graph.open",
+        "title": "Git Graph: Open for Current Workspace",
+        "when": "workspace"
+      }
+    ],
+    "statusBarItems": [
+      {
+        "id": "source-control",
+        "text": "Source Control",
+        "icon": "branch",
+        "tooltip": "Source Control — Git Graph",
+        "command": "git-graph.open"
+      }
+    ],
+    "events": [
+      {
+        "on": "workspace.created"
+      },
+      {
+        "on": "workspace.removed"
+      },
+      {
+        "on": "workspace.changed"
+      },
+      {
+        "on": "agent.status.changed"
+      }
+    ],
+    "settings": [
+      {
+        "key": "preview.reuseDiffTab",
+        "title": "Reuse one preview Diff tab",
+        "description": "When enabled (default), clicking a diff file updates one stable preview descriptor and reuses/focuses a single Git Diff tab instead of opening a new tab per file/commit. Disable to open a separate tab for each diff target.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "preview.reuseGraphTab",
+        "title": "Reuse one preview Git Graph tab",
+        "description": "When enabled (default), View Git Graph updates one stable preview graph descriptor and reuses/focuses a single Git Graph tab across repositories/worktrees. Disable to open a separate per-repo .orcg tab on each click.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "remoteExecution.mode",
+        "title": "Remote execution mode",
+        "description": "helper uses the temporary local SSH stdio helper (read/write, metadata and remote diff/graph documents); standard disables the local helper until the service-hosted plugin is available.",
+        "type": "string",
+        "default": "helper"
+      },
+      {
+        "key": "tempRemoteHosts",
+        "title": "Temporary remote hosts (JSON)",
+        "description": "Opt-in JSON array of ssh-stdio mappings (or use Source Control → Remote Mapping Settings…): hostKey (stable UUID), matchHostId, pathPrefix, transport, sshTarget alias or sshHost/sshPort/sshUser, authMethod (agent|key|password), keyPath, nodePath, helperPath, autoDeployHelper, allowRoots, createdAt. SSH password/key-passphrase secrets are stored only via the plugin secrets API, never in this JSON.",
+        "type": "string",
+        "default": "[]"
+      },
+      {
+        "key": "sessionScope.windowHours",
+        "title": "Session scope activity window (hours)",
+        "description": "Session repositories with git activity within this many hours are shown in the main session list; older dirty repositories go into the collapsed Other modified repositories group (default 168 = 7 days).",
+        "type": "string",
+        "default": "168"
+      },
+      {
+        "key": "sessionScope.maxRepos",
+        "title": "Session scope max repositories",
+        "description": "Maximum session-related repositories returned in the main Source Control list (1-200, default 50).",
+        "type": "string",
+        "default": "50"
+      },
+      {
+        "key": "sessionScope.extraRoots",
+        "title": "Extra session scope roots (JSON)",
+        "description": "Optional JSON array of remote scope roots (absolute POSIX paths or {hostKey, path}) merged into the session scope; each root must be inside a tempRemoteHosts allowRoots entry.",
+        "type": "string",
+        "default": "[]"
+      }
+    ]
+  },
+  "capabilities": [
+    {
+      "kind": "workspace:read"
+    },
+    {
+      "kind": "workspace:write"
+    },
+    {
+      "kind": "agent:read"
+    },
+    {
+      "kind": "terminal:send"
+    },
+    {
+      "kind": "terminal:read"
+    },
+    {
+      "kind": "storage:own"
+    },
+    {
+      "kind": "settings:own"
+    },
+    {
+      "kind": "secrets:own"
+    }
+  ]
+}

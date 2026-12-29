@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "target": "ES2022",
+    "module": "CommonJS",
+    "moduleResolution": "Node",
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "noEmit": false,
+    "outDir": "dist/helper",
+    "rootDir": "src",
+    "types": ["node"],
+    "typeRoots": ["./node_modules/@types"]
+  },
+  "include": [
+    "src/model.ts",
+    "src/graph-layout.ts",
+    "src/core/read-ops.ts",
+    "src/core/write-ops.ts",
+    "src/core/metadata-core.ts",
+    "src/core/helper-protocol.ts",
+    "src/core/remote-config.ts",
+    "src/adapters/remote-helper/helper/**/*.ts"
+  ]
+}

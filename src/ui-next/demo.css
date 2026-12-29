@@ -1,0 +1,407 @@
+/*---------------------------------------------------------------------------------------------
+ *  Demo page layout for src/ui-next (uses only --vscode-* theme variables).
+ *  Primitives styling lives in ui-next.css; codicon glyphs in codicons.css.
+ *--------------------------------------------------------------------------------------------*/
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--vscode-sideBar-background, #fafafd);
+}
+
+#app {
+  height: 100vh;
+}
+
+.monaco-workbench {
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.demo-topbar {
+  flex: none;
+  box-sizing: border-box;
+  height: 54px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 0 16px;
+  background: var(--vscode-editorWidget-background);
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+.demo-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.demo-brand-icon {
+  font-size: 22px !important;
+  color: var(--vscode-textLink-foreground);
+  flex: none;
+}
+
+.demo-brand-text {
+  min-width: 0;
+}
+
+.demo-brand-text h1 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+  color: var(--vscode-foreground);
+}
+
+.demo-sub {
+  display: block;
+  font-size: 11px;
+  line-height: 15px;
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.demo-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+}
+
+.demo-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
+}
+
+.demo-field select {
+  background: var(--vscode-dropdown-background);
+  color: var(--vscode-dropdown-foreground);
+  border: 1px solid var(--vscode-dropdown-border);
+  border-radius: 2px;
+  padding: 3px 6px;
+  font: inherit;
+  font-size: 12px;
+}
+
+.demo-status {
+  max-width: 330px;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.demo-layout {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.demo-sidebar {
+  flex: none;
+  width: 360px;
+  min-width: 280px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--vscode-sideBar-background);
+  border-right: 1px solid var(--vscode-panel-border);
+}
+
+.demo-scm-host {
+  flex: 1;
+  min-height: 0;
+}
+
+.demo-scm-host > .scm-view {
+  height: 100%;
+}
+
+.demo-gallery {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  padding: 20px 24px 40px;
+  background: var(--vscode-editor-background);
+  color: var(--vscode-editor-foreground);
+  user-select: text;
+  white-space: normal;
+}
+
+.monaco-workbench[data-view='scm'] .demo-topbar {
+  display: none;
+}
+
+.monaco-workbench[data-view='scm'] .demo-layout {
+  height: 100vh;
+}
+
+.monaco-workbench[data-view='scm'] .demo-sidebar {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  border-right: 0;
+}
+
+.monaco-workbench[data-view='scm'] .demo-gallery {
+  display: none;
+}
+
+.demo-card {
+  max-width: 940px;
+  margin: 0 0 18px;
+  padding: 14px 16px 16px;
+  box-sizing: border-box;
+  border: 1px solid var(--vscode-widget-border);
+  border-radius: 6px;
+  background: var(--vscode-editorWidget-background);
+  box-shadow: var(--vscode-shadow-sm);
+}
+
+.demo-card h2 {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--vscode-foreground);
+}
+
+.demo-desc {
+  margin: 0 0 12px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--vscode-descriptionForeground);
+  white-space: normal;
+}
+
+.demo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.demo-btn-wrap {
+  width: 150px;
+}
+
+.demo-btn-wrap .monaco-button-dropdown,
+.demo-btn-wrap .monaco-button {
+  width: 100%;
+}
+
+.demo-btn-wrap .monaco-text-button {
+  flex: 1;
+}
+
+.demo-btn-small {
+  width: 84px;
+}
+
+.demo-btn-wide {
+  width: 230px;
+}
+
+.demo-btn-wide .monaco-button-dropdown {
+  width: 100%;
+}
+
+.demo-actionbar-host {
+  display: inline-flex;
+  padding: 4px 8px;
+  border: 1px solid var(--vscode-widget-border);
+  border-radius: 4px;
+  background: var(--vscode-sideBar-background);
+}
+
+.demo-progress-row {
+  align-items: flex-start;
+  gap: 22px;
+}
+
+.demo-progress-item {
+  flex: 1;
+  min-width: 190px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.demo-label {
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.demo-progress-host {
+  width: 100%;
+  min-height: 2px;
+  border-radius: 1px;
+  background: var(--vscode-list-hoverBackground);
+  overflow: hidden;
+}
+
+.demo-progress-footer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.demo-progress-meta {
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  font-variant-numeric: tabular-nums;
+}
+
+.demo-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.demo-swatches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.demo-swatch {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 6px;
+  border: 1px solid var(--vscode-widget-border);
+  border-radius: 4px;
+  background: var(--vscode-editor-background);
+}
+
+.demo-swatch-chip {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  border: 1px solid var(--vscode-widget-border);
+}
+
+.demo-swatch-meta {
+  font-size: 11px;
+  color: var(--vscode-foreground);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.demo-swatch-var {
+  display: none;
+}
+
+.demo-bridge-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--vscode-widget-border);
+}
+
+.demo-bridge-line {
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  white-space: pre-wrap;
+}
+
+.demo-inputs-row {
+  align-items: flex-start;
+  gap: 22px;
+}
+
+.demo-input-col {
+  flex: 1;
+  min-width: 200px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.demo-input-host,
+.demo-find-host {
+  width: 100%;
+  max-width: 300px;
+}
+
+.demo-find-state {
+  min-height: 16px;
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  white-space: normal;
+}
+
+.demo-toggle-host {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.demo-check-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 12px;
+  color: var(--vscode-foreground);
+  cursor: pointer;
+  user-select: none;
+}
+
+.demo-meta-row {
+  gap: 18px;
+  margin-bottom: 12px;
+}
+
+.demo-iconlabel-host {
+  min-width: 200px;
+}
+
+.demo-icon-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(128px, 1fr));
+  gap: 6px;
+}
+
+.demo-icon-cell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--vscode-widget-border);
+  border-radius: 4px;
+  background: var(--vscode-editor-background);
+}
+
+.demo-icon-name {
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.demo-icon-cell .codicon {
+  flex: none;
+}

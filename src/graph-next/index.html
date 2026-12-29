@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Git Graph</title>
+    <link rel="stylesheet" href="./main.css" />
+    <link rel="stylesheet" href="./dropdown.css" />
+  </head>
+  <body>
+    <div id="controls">
+      <span id="repoControl" class="controlGroup">
+        <span class="unselectable">Repo: </span>
+        <div id="repoSelect" class="dropdown"></div>
+      </span>
+      <span id="branchControl" class="controlGroup">
+        <span class="unselectable">Branches: </span>
+        <div id="branchSelect" class="dropdown"></div>
+      </span>
+      <label id="showRemoteBranchesControl">
+        <input type="checkbox" id="showRemoteBranchesCheckbox" value="1" checked />
+        Show Remote Branches
+      </label>
+      <span id="remoteBadge" class="remote-helper-badge" hidden></span>
+      <span class="controls-spacer"></span>
+      <button id="findBtn" class="icon-btn" type="button" title="Find (Ctrl+F)" aria-label="Find">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="10.5" cy="10.5" r="6" /><path d="M15.2 15.2L20 20" /></svg>
+      </button>
+      <button id="terminalBtn" class="icon-btn" type="button" title="Open in Terminal" aria-label="Open in Terminal">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M7 10l3 2.5L7 15M12 15h5" /></svg>
+      </button>
+      <button id="settingsBtn" class="icon-btn" type="button" title="Repository Settings" aria-label="Repository Settings">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3" /><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1" /></svg>
+      </button>
+      <button id="fetchBtn" class="icon-btn" type="button" title="Fetch from Remote(s)" aria-label="Fetch from Remote(s)">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M7 17a4 4 0 01-.5-7.97A5 5 0 0116 8a3.5 3.5 0 011 6.9" /><path d="M12 11v8M9 16l3 3 3-3" /></svg>
+      </button>
+      <button id="refreshBtn" class="icon-btn" type="button" title="Refresh (+R)" aria-label="Refresh">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 12a8 8 0 10-2.3 5.7" /><path d="M20 5v5h-5" /></svg>
+      </button>
+    </div>
+    <div id="findBar" class="find-bar" hidden>
+      <input id="findInput" class="find-input" type="search" placeholder="Find in message, date, author, hash, branch or tag" aria-label="Find in graph" />
+      <button id="findCase" class="find-toggle" type="button" title="Match Case (Aa)" aria-label="Match Case" aria-pressed="false">Aa</button>
+      <button id="findRegex" class="find-toggle" type="button" title="Use Regular Expression (.*)" aria-label="Use Regular Expression" aria-pressed="false">.*</button>
+      <span id="findCount" class="find-count">0 of 0</span>
+      <button id="findPrev" class="icon-btn" type="button" title="Previous Match (Shift+Enter)" aria-label="Previous Match">↑</button>
+      <button id="findNext" class="icon-btn" type="button" title="Next Match (Enter)" aria-label="Next Match">↓</button>
+      <button id="findClose" class="icon-btn" type="button" title="Close (Escape)" aria-label="Close Find">×</button>
+    </div>
+    <div id="compareBar" class="compare-bar" hidden>
+      <span id="compareLabel"></span>
+      <span class="controls-spacer"></span>
+      <button id="compareClose" class="icon-btn" type="button" title="Close compare" aria-label="Close compare">×</button>
+    </div>
+    <div id="content">
+      <div id="commitGraph"></div>
+      <div id="commitTable"></div>
+    </div>
+    <div id="footer"></div>
+    <ul id="contextMenu"></ul>
+    <div id="dialogBacking"></div>
+    <div id="dialog"></div>
+    <div id="modalRoot"></div>
+    <div id="tooltip" class="tooltip" hidden></div>
+    <div id="toast" class="toast" hidden></div>
+    <div id="scrollShadow"></div>
+    <div id="fatalRoot"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

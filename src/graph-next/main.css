@@ -1,0 +1,1892 @@
+/*
+ * Git Graph web UI styles (P3).
+ * Base layout/styles adapted from mhutchie/vscode-git-graph v1.4.6 (MIT),
+ * commit e56379d616f8b0b8ee075497948131c31639f6b1, media/main.css.
+ * Feature styles (Find, Settings, Branch filter, compare, review, remote
+ * mapping, modal/toast/tooltip) are carried over from this plugin's existing
+ * src/graph.css. The theme bridge maps Orca (--orca-*) and VSCode (--vscode-*)
+ * tokens with light/dark fallbacks. See THIRD_PARTY_NOTICES.md.
+ */
+
+:root,
+html.gg-light {
+  color-scheme: light dark;
+  --gg-fallback-bg: #ffffff;
+  --gg-fallback-fg: #1f1f1f;
+  --gg-fallback-muted: #6e6e6e;
+  --gg-fallback-menu-bg: #ffffff;
+  --gg-fallback-menu-fg: #1f1f1f;
+  --gg-fallback-input-bg: #ffffff;
+  --gg-fallback-hover: rgba(128, 128, 128, 0.15);
+  --gg-fallback-active: rgba(128, 128, 128, 0.25);
+  --gg-fallback-border: rgba(128, 128, 128, 0.45);
+  --gg-fallback-shadow: rgba(0, 0, 0, 0.25);
+  --gg-fallback-selection-bg: #cfe6ff;
+  --gg-fallback-selection-fg: #1f1f1f;
+  --gg-fallback-primary: #0069cc;
+  --gg-fallback-primary-fg: #ffffff;
+  --gg-fallback-secondary: #e8e8e8;
+  --gg-fallback-secondary-fg: #1f1f1f;
+  --gg-fallback-added: #2da44e;
+  --gg-fallback-deleted: #cf222e;
+  --gg-fallback-modified: #9a6700;
+}
+
+html.dark,
+html.gg-dark {
+  --gg-fallback-bg: #1f1f1f;
+  --gg-fallback-fg: #cccccc;
+  --gg-fallback-muted: #9d9d9d;
+  --gg-fallback-menu-bg: #252526;
+  --gg-fallback-menu-fg: #cccccc;
+  --gg-fallback-input-bg: #313131;
+  --gg-fallback-hover: rgba(128, 128, 128, 0.2);
+  --gg-fallback-active: rgba(128, 128, 128, 0.3);
+  --gg-fallback-border: rgba(128, 128, 128, 0.45);
+  --gg-fallback-shadow: rgba(0, 0, 0, 0.5);
+  --gg-fallback-selection-bg: #04395e;
+  --gg-fallback-selection-fg: #ffffff;
+  --gg-fallback-primary: #297aa0;
+  --gg-fallback-primary-fg: #ffffff;
+  --gg-fallback-secondary: #3a3d41;
+  --gg-fallback-secondary-fg: #cccccc;
+  --gg-fallback-added: #3fb950;
+  --gg-fallback-deleted: #f85149;
+  --gg-fallback-modified: #d29922;
+}
+
+:root {
+  /* Orca bridge first, VSCode webview tokens second, light/dark fallback third. */
+  --gg-bg: var(--orca-background, var(--vscode-editor-background, var(--gg-fallback-bg)));
+  --gg-fg: var(--orca-foreground, var(--vscode-editor-foreground, var(--gg-fallback-fg)));
+  --gg-muted: var(--orca-muted-foreground, var(--vscode-descriptionForeground, var(--gg-fallback-muted)));
+  --gg-menu-bg: var(--orca-popover, var(--vscode-menu-background, var(--gg-fallback-menu-bg)));
+  --gg-menu-fg: var(--orca-foreground, var(--vscode-menu-foreground, var(--gg-fallback-menu-fg)));
+  --gg-input-bg: var(--orca-input, var(--vscode-input-background, var(--gg-fallback-input-bg)));
+  --gg-surface-hover: var(--orca-accent, var(--vscode-list-hoverBackground, var(--gg-fallback-hover)));
+  --gg-surface-active: var(--orca-accent, var(--vscode-list-activeSelectionBackground, var(--gg-fallback-active)));
+  --gg-border: var(--orca-border, var(--vscode-panel-border, var(--gg-fallback-border)));
+  --gg-border-soft: var(--gg-border);
+  --gg-shadow: var(--orca-border, var(--vscode-widget-shadow, var(--gg-fallback-shadow)));
+  --gg-selection-bg: var(--orca-accent, var(--vscode-list-activeSelectionBackground, var(--gg-fallback-selection-bg)));
+  --gg-selection-fg: var(--orca-foreground, var(--vscode-list-activeSelectionForeground, var(--gg-fallback-selection-fg)));
+  --gg-primary: var(--orca-primary, var(--vscode-button-background, var(--gg-fallback-primary)));
+  --gg-primary-fg: var(--orca-primary-foreground, var(--vscode-button-foreground, var(--gg-fallback-primary-fg)));
+  --gg-secondary: var(--orca-secondary, var(--vscode-button-secondaryBackground, var(--gg-fallback-secondary)));
+  --gg-secondary-fg: var(--orca-secondary-foreground, var(--vscode-button-secondaryForeground, var(--gg-fallback-secondary-fg)));
+  --gg-focus: var(--orca-ring, var(--vscode-focusBorder, var(--gg-primary)));
+  --gg-added: var(--vscode-gitDecoration-addedResourceForeground, var(--gg-fallback-added));
+  --gg-deleted: var(--vscode-gitDecoration-deletedResourceForeground, var(--gg-fallback-deleted));
+  --gg-modified: var(--vscode-gitDecoration-modifiedResourceForeground, var(--gg-fallback-modified));
+  --gg-untracked: var(--vscode-gitDecoration-untrackedResourceForeground, var(--gg-added));
+  --gg-ui-font: 'Segoe UI', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', Arial, 'Noto Sans',
+    'Liberation Sans', sans-serif;
+  --gg-mono-font: var(--orca-font-mono, var(--vscode-editor-font-family, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', monospace));
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: var(--gg-bg);
+  color: var(--gg-fg);
+  font-family: var(--gg-ui-font);
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+}
+
+body.unableToLoad {
+  margin: 0 20px;
+}
+
+body.unableToLoad h2,
+body.unableToLoad p {
+  text-align: center;
+}
+
+#scrollShadow.active {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 0;
+  box-shadow: 0 -6px 6px 6px var(--gg-shadow);
+  z-index: 260;
+  pointer-events: none;
+}
+
+/* Controls (mhutchie v1.4.6 #controls + 1.30 toolbar icons). */
+#controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  position: sticky;
+  top: 0;
+  z-index: 200;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--gg-border-soft);
+  background: var(--gg-bg);
+  line-height: 26px;
+  font-weight: 700;
+  font-size: 13px;
+  min-height: 38px;
+}
+
+#repoControl,
+#branchControl,
+#showRemoteBranchesControl {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  gap: 4px;
+  font-weight: 700;
+}
+
+#showRemoteBranchesControl {
+  font-weight: 400;
+  cursor: pointer;
+}
+
+#showRemoteBranchesCheckbox {
+  width: 14px;
+  vertical-align: text-top;
+  margin: 0 4px 0 0;
+  accent-color: var(--gg-primary);
+}
+
+#controls select:focus,
+#controls input:focus {
+  outline: none;
+}
+
+#controls label {
+  cursor: pointer;
+}
+
+.unselectable {
+  user-select: none;
+}
+
+.controls-spacer,
+.spacer {
+  flex: 1 1 8px;
+  min-width: 0;
+}
+
+.control-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.icon-btn {
+  background: transparent;
+  border: none;
+  color: var(--gg-fg);
+  padding: 3px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+  font-family: inherit;
+  font-size: 13px;
+  flex: none;
+}
+
+.icon-btn:hover {
+  background: var(--gg-surface-hover);
+}
+
+.icon-btn[aria-busy='true'] svg {
+  animation: loadingIconAnimation 1.2s linear infinite;
+}
+
+/* mhutchie rounded buttons */
+.roundedBtn,
+#refreshBtn {
+  display: inline-block;
+  background-color: rgba(128, 128, 128, 0.1);
+  border: 1px solid rgba(128, 128, 128, 0.5);
+  font-size: 13px;
+  text-align: center;
+  cursor: pointer;
+  color: var(--gg-fg);
+}
+
+.roundedBtn:hover {
+  background-color: rgba(128, 128, 128, 0.2);
+}
+
+#loadMoreCommitsBtn {
+  width: 180px;
+  height: 28px;
+  margin: 10px auto;
+  border-radius: 14px;
+  line-height: 26px;
+}
+
+#footer {
+  min-height: 8px;
+}
+
+/* Find bar */
+.find-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--gg-border-soft);
+  background: var(--gg-bg);
+  flex-wrap: wrap;
+}
+
+.find-bar[hidden] {
+  display: none;
+}
+
+.find-input {
+  flex: 1;
+  min-width: 140px;
+  background: var(--gg-input-bg);
+  color: var(--gg-fg);
+  border: 1px solid var(--gg-border-soft);
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.find-input:focus {
+  outline: 1px solid var(--gg-focus);
+  outline-offset: -1px;
+}
+
+.find-toggle {
+  flex: none;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  border: 1px solid var(--gg-border-soft);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--gg-muted);
+  font-family: var(--gg-mono-font);
+  font-size: 11px;
+  line-height: 22px;
+  cursor: pointer;
+}
+
+.find-toggle:hover {
+  background: var(--gg-surface-hover);
+}
+
+.find-toggle[aria-pressed='true'] {
+  background: var(--gg-selection-bg);
+  color: var(--gg-fg);
+  border-color: var(--gg-primary);
+}
+
+.find-count {
+  color: var(--gg-muted);
+  font-size: 12px;
+  min-width: 54px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.compare-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--gg-border-soft);
+  background: var(--gg-selection-bg);
+  color: var(--gg-selection-fg);
+  font-size: 12px;
+}
+
+.compare-bar[hidden] {
+  display: none;
+}
+
+/* Content / graph */
+#content {
+  position: relative;
+  min-height: 40px;
+}
+
+#commitGraph {
+  display: block;
+  position: absolute;
+  left: 8px;
+  top: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+
+#commitGraph circle.current {
+  fill: var(--gg-bg);
+  stroke-width: 2;
+}
+
+#commitGraph circle:not(.current) {
+  stroke: var(--gg-bg);
+  stroke-width: 1;
+  stroke-opacity: 0.75;
+}
+
+#commitGraph path.shaddow {
+  fill: none;
+  stroke: var(--gg-bg);
+  stroke-opacity: 0.75;
+  stroke-width: 4;
+}
+
+#commitGraph path.line {
+  fill: none;
+  stroke-width: 2;
+}
+
+#commitTable {
+  position: relative;
+  z-index: 1;
+}
+
+#commitTable table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+#commitTable.fixedLayout table {
+  table-layout: fixed;
+}
+
+#commitTable.autoLayout td:nth-child(2),
+#commitTable.autoLayout th:nth-child(2) {
+  width: 100%;
+  max-width: 0;
+}
+
+#commitTable table,
+#commitTable tbody,
+#commitTable tr,
+#commitTable th,
+#commitTable td {
+  padding: 0;
+  margin: 0;
+}
+
+#commitTable th,
+#commitTable td {
+  white-space: nowrap;
+  font-size: 13px;
+  cursor: default;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+
+#commitTable th {
+  border-bottom: 1px solid rgba(128, 128, 128, 0.5);
+  line-height: 18px;
+  padding: 6px 12px;
+  font-weight: 400;
+  text-align: left;
+  user-select: none;
+  position: relative;
+  background: var(--gg-bg);
+}
+
+#commitTable td {
+  line-height: 24px;
+  padding: 0 4px;
+  height: 24px;
+}
+
+#commitTable tr.commit:hover td,
+#commitTable tr.commit.contextMenuActive td,
+#commitTable tr.commit.dialogActive td,
+#commitTable tr.commit.commitDetailsOpen td,
+#commitTable tr.unsavedChanges:hover td,
+#commitTable tr.unsavedChanges.contextMenuActive td,
+#commitTable tr.unsavedChanges.commitDetailsOpen td {
+  background-color: rgba(128, 128, 128, 0.15);
+}
+
+#commitTable tr.commit,
+#commitTable tr.unsavedChanges {
+  cursor: pointer;
+}
+
+#commitTable tr.commit:focus,
+#commitTable tr.unsavedChanges:focus {
+  outline: 1px solid var(--gg-focus);
+  outline-offset: -1px;
+}
+
+#commitTable tr.commit.selected td,
+#commitTable tr.unsavedChanges.selected td {
+  background-color: var(--gg-selection-bg);
+  color: var(--gg-selection-fg);
+}
+
+#commitTable tr.commit.compare-from td,
+#commitTable tr.unsavedChanges.compare-from td {
+  background-color: color-mix(in srgb, #58a6ff 22%, transparent);
+}
+
+#commitTable tr.commit.compare-to td,
+#commitTable tr.unsavedChanges.compare-to td {
+  background-color: color-mix(in srgb, #2ea043 22%, transparent);
+}
+
+#commitTable tr.commit.located td,
+#commitTable tr.unsavedChanges.located td {
+  animation: row-locate 1.2s ease-out;
+}
+
+@keyframes row-locate {
+  from {
+    background-color: color-mix(in srgb, #d29922 55%, transparent);
+  }
+  to {
+    background-color: transparent;
+  }
+}
+
+#commitTable tr.commit.muted td,
+#commitTable tr.commit.muted .desc-subject,
+#commitTable tr.commit.muted .gitRef {
+  color: var(--gg-muted);
+}
+
+#commitTable tr.commit.muted .gitRef {
+  background: transparent;
+  border-color: var(--gg-border-soft);
+}
+
+#commitTable tr.commit.muted .ref-icon {
+  opacity: 0.55;
+}
+
+#commitTable tr.commit.current .desc-subject {
+  font-weight: 700;
+}
+
+#commitTable.hide-date .col-date,
+#commitTable.hide-author .col-author,
+#commitTable.hide-commit .col-commit {
+  display: none;
+}
+
+#commitTable td.col-graph,
+#commitTable th.col-graph {
+  width: var(--graph-width, 64px);
+  min-width: var(--graph-width, 64px);
+  max-width: var(--graph-width, 64px);
+  padding: 0;
+  line-height: 0;
+  overflow: visible;
+  vertical-align: middle;
+}
+
+#commitTable th.col-graph {
+  text-align: center;
+  padding: 6px 4px;
+  line-height: 18px;
+  text-overflow: clip;
+}
+
+#commitTable th[data-col='desc'] {
+  text-align: center;
+}
+
+#commitTable td.col-desc {
+  text-align: left;
+}
+
+.desc-cell {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+.desc-refs {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 62%;
+  overflow: hidden;
+  white-space: nowrap;
+  gap: 4px;
+  margin-right: 4px;
+}
+
+.desc-subject {
+  flex: 1 1 auto;
+  min-width: 64px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: inherit;
+}
+
+.tableColHeader {
+  position: relative;
+}
+
+.resizeCol {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  display: block;
+  width: 6px;
+  cursor: col-resize;
+  z-index: 3;
+}
+
+.resizeCol.left {
+  left: 0;
+  border-left: 1px solid rgba(128, 128, 128, 0.25);
+}
+
+.resizeCol.right {
+  right: 0;
+}
+
+#tableColHeaders.resizing th {
+  cursor: col-resize;
+}
+
+.resizeCol:hover {
+  background: var(--gg-surface-hover);
+}
+
+/* Ref pills (mhutchie v1.4.6 .gitRef + typed colors/HEAD/stash/muted). */
+.gitRef {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  line-height: 18px;
+  flex: 0 1 auto;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 5px 0 0;
+  margin: 0;
+  border-radius: 5px;
+  border: 1px solid rgba(128, 128, 128, 0.65);
+  font-size: 12px;
+  background: rgba(128, 128, 128, 0.12);
+  color: var(--gg-fg);
+  vertical-align: middle;
+  cursor: pointer;
+  user-select: none;
+  gap: 4px;
+}
+
+.gitRef .ref-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 16px;
+  margin: 0;
+  border-radius: 4px 0 0 4px;
+  background: var(--ref-color, #0085d9);
+  color: var(--gg-bg, #ffffff);
+}
+
+.gitRef .ref-icon svg {
+  width: 11px;
+  height: 11px;
+  fill: currentColor;
+  display: block;
+}
+
+.gitRef .ref-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gitRef.ref-tag,
+.gitRef.tag {
+  --ref-color: #e8a33d;
+}
+
+.gitRef.ref-stash,
+.gitRef.stash {
+  --ref-color: #8957e5;
+}
+
+.gitRef.ref-remote,
+.gitRef.remote {
+  --ref-color: #d9008f;
+}
+
+.gitRef.ref-head,
+.gitRef.ref-branch,
+.gitRef.head,
+.gitRef.branch {
+  --ref-color: #0085d9;
+}
+
+.gitRef.ref-active,
+.gitRef.active,
+.gitRef.contextMenuActive {
+  border-color: var(--ref-color, #0085d9);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--ref-color, #0085d9) 45%, transparent);
+}
+
+.git-ref-more {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 5px;
+  border: 1px dashed rgba(128, 128, 128, 0.65);
+  border-radius: 5px;
+  font-size: 11px;
+  color: var(--gg-muted);
+  flex: none;
+  white-space: nowrap;
+  margin-right: 4px;
+}
+
+.commitHeadDot {
+  width: 6px;
+  height: 6px;
+  border: 2px solid var(--git-graph-color, #0085d9);
+  display: inline-block;
+  border-radius: 6px;
+  margin-right: 5px;
+  vertical-align: top;
+  margin-top: 7px;
+}
+
+/* Commit details inline row (two columns ported from mhutchie v1.4.6). */
+#commitDetails {
+  height: 250px;
+  vertical-align: top;
+}
+
+#commitDetails td {
+  background-color: rgba(128, 128, 128, 0.1);
+  position: relative;
+  font-size: 13px;
+  line-height: 18px;
+  white-space: normal;
+  padding: 0;
+  height: auto;
+}
+
+#commitDetails td.commitDetailsCell:after {
+  content: '';
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background-color: rgba(128, 128, 128, 0.2);
+}
+
+#commitTable tr.commit.commitDetailsOpen td {
+  background-color: rgba(128, 128, 128, 0.25);
+}
+
+#commitTable tr.commit.commitDetailsOpen:hover td {
+  background-color: rgba(128, 128, 128, 0.35);
+}
+
+#commitDetailsSummary {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 2px;
+  width: 45%;
+  padding: 10px;
+  box-sizing: border-box;
+  overflow-x: hidden;
+  overflow-y: auto;
+  text-overflow: ellipsis;
+  border-left: 1px solid rgba(128, 128, 128, 0.2);
+  border-right: 1px solid rgba(128, 128, 128, 0.2);
+  user-select: text;
+}
+
+#commitDetailsFiles {
+  position: absolute;
+  right: 32px;
+  top: 0;
+  bottom: 2px;
+  left: 45%;
+  border-right: 1px solid rgba(128, 128, 128, 0.2);
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding-top: 4px;
+  padding-bottom: 8px;
+  box-sizing: border-box;
+}
+
+#commitDetailsFiles ul {
+  list-style-type: none;
+  margin: 0;
+  padding-left: 22px;
+}
+
+#commitDetailsFiles > ul {
+  padding-left: 10px;
+}
+
+#commitDetailsFiles li {
+  margin-top: 4px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow-x: hidden;
+}
+
+#commitDetailsClose {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 24px;
+  height: 24px;
+  cursor: pointer;
+  z-index: 2;
+  border: none;
+  background: transparent;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+}
+
+#commitDetailsClose svg {
+  width: 20px;
+  height: 20px;
+  fill: var(--gg-fg);
+  fill-opacity: 0.6;
+}
+
+#commitDetailsClose:hover {
+  background: var(--gg-surface-hover);
+}
+
+#commitDetailsClose:hover svg {
+  stroke: var(--gg-fg);
+  stroke-width: 1;
+  stroke-opacity: 0.2;
+}
+
+svg.openFolderIcon,
+svg.closedFolderIcon,
+svg.fileIcon {
+  width: 13px;
+  height: 13px;
+  margin-top: 2.5px;
+  fill: var(--gg-fg);
+  fill-opacity: 0.6;
+  margin-right: 6px;
+  vertical-align: top;
+}
+
+.gitFolderContents.hidden {
+  display: none;
+}
+
+.gitFolder {
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  line-height: 20px;
+}
+
+.gitFolder:hover .gitFolderName {
+  text-decoration: underline;
+}
+
+.gitFolderIcon,
+.gitFileIcon {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+}
+
+.gitFile {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  line-height: 22px;
+  cursor: pointer;
+  padding-right: 4px;
+  border-radius: 3px;
+}
+
+.gitFile:hover {
+  background: var(--gg-surface-hover);
+}
+
+.gitFile:focus {
+  outline: 1px solid var(--gg-focus);
+  outline-offset: -1px;
+}
+
+.gitFile.A .gitFileName,
+.gitFile.status-A .gitFileName {
+  color: var(--gg-added);
+}
+
+.gitFile.D .gitFileName,
+.gitFile.status-D .gitFileName {
+  color: var(--gg-deleted);
+}
+
+.gitFile.M .gitFileName,
+.gitFile.status-M .gitFileName,
+.gitFile.R .gitFileName,
+.gitFile.status-R .gitFileName,
+.gitFile.C .gitFileName,
+.gitFile.status-C .gitFileName,
+.gitFile.T .gitFileName,
+.gitFile.status-T .gitFileName {
+  color: var(--gg-modified);
+}
+
+.gitFileName {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.gitFileAddDel,
+.gitFileRename {
+  color: var(--gg-fg);
+  margin-left: 4px;
+  font-size: 11px;
+  flex: none;
+}
+
+.gitFileAdditions,
+.gitFileDeletions {
+  padding: 0 2px;
+  cursor: help;
+}
+
+.gitFileAdditions {
+  color: var(--gg-added);
+}
+
+.gitFileDeletions {
+  color: var(--gg-deleted);
+}
+
+.gitFileRename {
+  cursor: help;
+  color: var(--gg-modified);
+}
+
+.file-status {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  line-height: 16px;
+  text-align: center;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--gg-surface-hover);
+  color: var(--gg-fg);
+}
+
+.file-status.status-A {
+  color: var(--gg-added);
+}
+
+.file-status.status-D {
+  color: var(--gg-deleted);
+}
+
+.file-status.status-M,
+.file-status.status-R,
+.file-status.status-C,
+.file-status.status-T {
+  color: var(--gg-modified);
+}
+
+.file-old-path {
+  color: var(--gg-muted);
+  font-size: 11px;
+}
+
+#commitDetailsFiles .file-actions {
+  margin-left: auto;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.12s ease;
+}
+
+#commitDetailsFiles .gitFile:hover .file-actions,
+#commitDetailsFiles .gitFile:focus-within .file-actions,
+#commitDetailsFiles .gitFile:focus .file-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  #commitDetailsFiles .gitFile .file-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.action-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  padding: 2px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--gg-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.action-icon:hover {
+  background: var(--gg-surface-hover);
+  color: var(--gg-fg);
+}
+
+.action-icon svg {
+  width: 14px;
+  height: 14px;
+  fill: currentColor;
+  display: block;
+}
+
+.viewed-toggle {
+  flex: none;
+  border: none;
+  background: transparent;
+  padding: 2px;
+}
+
+.viewed-toggle.on {
+  color: var(--gg-added);
+  background: color-mix(in srgb, var(--gg-added) 20%, transparent);
+}
+
+/* Detail summary / meta / file tree (carried over from existing graph.css). */
+.inline-detail {
+  position: relative;
+  padding: 0;
+  font-size: 12px;
+  white-space: normal;
+  overflow: hidden;
+}
+
+.inline-detail-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  color: var(--gg-muted);
+  line-height: 18px;
+  margin-bottom: 6px;
+}
+
+.inline-meta-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.inline-meta-label {
+  flex: none;
+  width: 72px;
+  font-weight: 600;
+  color: var(--gg-fg);
+}
+
+.inline-meta-value {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: var(--gg-fg);
+}
+
+.inline-meta-value .detail-hash-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.detail-hash {
+  font-family: var(--gg-mono-font);
+  font-size: 12px;
+  word-break: break-all;
+  color: var(--gg-fg);
+}
+
+.hash-copy {
+  font-size: 11px;
+  padding: 1px 6px;
+}
+
+.inline-parents {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+}
+
+.parent-entry {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.link-button {
+  background: transparent;
+  border: none;
+  color: var(--gg-primary);
+  cursor: pointer;
+  padding: 0;
+  font-family: inherit;
+  font-size: 12px;
+  text-decoration: underline;
+}
+
+.parent-link {
+  font-family: var(--gg-mono-font);
+  font-size: 12px;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.parent-link:hover {
+  text-decoration: underline;
+}
+
+.parent-copy {
+  width: 18px;
+  height: 18px;
+  padding: 1px;
+}
+
+.parent-copy svg {
+  width: 12px;
+  height: 12px;
+  fill: currentColor;
+}
+
+.detail-person-name {
+  color: var(--gg-fg);
+}
+
+.inline-detail-subject {
+  font-weight: 600;
+  line-height: 18px;
+  margin-bottom: 4px;
+  overflow-wrap: anywhere;
+}
+
+.inline-detail-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.inline-detail-message-text {
+  margin-top: 4px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.inline-meta-value a,
+.inline-detail-message-text a,
+.modal-body a {
+  color: var(--gg-primary);
+  cursor: pointer;
+  text-decoration: underline;
+}
+
+.mailto-link {
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
+}
+
+.detail-stats {
+  font-size: 12px;
+  color: var(--gg-muted);
+  margin: 6px 0;
+}
+
+.detail-section-title {
+  font-size: 12px;
+  font-weight: 600;
+  margin: 2px 0 4px;
+  color: var(--gg-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.detail-empty {
+  color: var(--gg-muted);
+  font-size: 12px;
+  padding: 6px 0;
+}
+
+.detail-notice.truncation {
+  border: 1px solid var(--gg-modified);
+  background: color-mix(in srgb, var(--gg-modified) 14%, transparent);
+  color: var(--gg-fg);
+  border-radius: 4px;
+  padding: 4px 6px;
+  margin: 4px 0;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.detail-refs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.inline-detail-loading {
+  padding: 8px 4px;
+  color: var(--gg-muted);
+}
+
+.inline-detail .detail-empty {
+  padding: 4px 0;
+}
+
+/* Context menu (mhutchie #contextMenu). */
+#contextMenu {
+  display: none;
+  position: absolute;
+  background-color: var(--gg-menu-bg);
+  box-shadow: 0 1px 6px 1px var(--gg-shadow);
+  color: var(--gg-menu-fg);
+  list-style-type: none;
+  margin: 0;
+  padding: 4px 0;
+  z-index: 700;
+  min-width: 220px;
+  max-width: 380px;
+  max-height: 80vh;
+  overflow-y: auto;
+  border: 1px solid var(--gg-border-soft);
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+#contextMenu.active {
+  display: block;
+}
+
+#contextMenu li {
+  cursor: default;
+}
+
+#contextMenu li.contextMenuItem {
+  padding: 5px 18px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#contextMenu li.contextMenuItem:hover:not(.disabled) {
+  background-color: var(--gg-selection-bg);
+  color: var(--gg-selection-fg);
+}
+
+#contextMenu li.contextMenuItem.disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+#contextMenu li.contextMenuItem.danger {
+  color: var(--gg-deleted);
+}
+
+#contextMenu li.contextMenuHeader {
+  padding: 4px 12px;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--gg-muted);
+}
+
+.contextMenuKeybinding {
+  font-size: 11px;
+  color: var(--gg-muted);
+  margin-left: auto;
+}
+
+#contextMenu li.contextMenuDivider {
+  margin: 4px 10px;
+  border-top: 1px solid var(--gg-border-soft);
+  opacity: 0.5;
+}
+
+/* Dialogs (mhutchie v1.4.6 #dialog). */
+#dialog,
+#dialogBacking {
+  display: none;
+}
+
+#dialog.active {
+  display: block;
+  position: fixed;
+  background-color: var(--gg-menu-bg);
+  color: var(--gg-menu-fg);
+  padding: 10px;
+  left: 50%;
+  top: 50%;
+  transform: translateX(-50%) translateY(-50%);
+  border: 1px solid rgba(128, 128, 128, 0.5);
+  border-radius: 5px;
+  text-align: center;
+  max-width: min(440px, 92vw);
+  max-height: 86vh;
+  z-index: 900;
+  box-shadow: 0 0 30px 5px var(--gg-shadow);
+  overflow-y: auto;
+}
+
+#dialog > table.dialogForm {
+  display: inline-table;
+  width: 360px;
+  max-width: 100%;
+  text-align: left;
+}
+
+#dialog > table.dialogForm td {
+  padding-top: 10px;
+  text-align: left;
+  white-space: nowrap;
+}
+
+#dialog > table.dialogForm td:last-child {
+  width: 100%;
+  white-space: normal;
+}
+
+#dialog > table.dialogForm.multi td:nth-child(1) {
+  padding-right: 5px;
+}
+
+#dialog > table.dialogForm.single select {
+  width: 100%;
+}
+
+#dialog > table.dialogForm.single .dialogFormCheckbox {
+  display: inline-block;
+  text-align: center;
+  width: 100%;
+}
+
+#dialog > table.dialogForm input[type='text'] {
+  width: 100%;
+}
+
+#dialog > table.dialogForm input[type='checkbox'] {
+  vertical-align: text-top;
+  outline-style: none;
+}
+
+#dialog > table.dialogForm.multi input[type='checkbox'] {
+  margin-left: 0;
+}
+
+#dialog > table.dialogForm input[type='text'],
+#dialog > table.dialogForm select {
+  padding: 4px;
+  box-sizing: border-box;
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  outline-style: none;
+  background: var(--gg-input-bg);
+  color: var(--gg-fg);
+  font-family: inherit;
+  font-size: 13px;
+}
+
+#dialog .roundedBtn {
+  display: inline-block;
+  line-height: 20px;
+  padding: 0 15px;
+  margin: 10px 6px 0 6px;
+  height: 22px;
+  border-radius: 11px;
+}
+
+#dialog .errorReason {
+  display: inline-block;
+  font-style: italic;
+  margin-top: 10px;
+  text-align: left;
+}
+
+#dialogBacking.active {
+  display: block;
+  position: fixed;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: 0;
+  z-index: 890;
+  background: rgba(0, 0, 0, 0.15);
+}
+
+#dialog.noInput #dialogAction,
+#dialog.inputInvalid #dialogAction {
+  background-color: rgba(128, 128, 128, 0.2);
+  opacity: 0.5;
+}
+
+#dialog.noInput #dialogAction {
+  cursor: default;
+}
+
+#dialog.inputInvalid #dialogAction {
+  cursor: help;
+}
+
+#dialog svg {
+  display: inline;
+  fill: rgb(128, 128, 128);
+  margin-right: 3px;
+  line-height: 20px;
+  vertical-align: sub;
+  width: 16px;
+  height: 16px;
+}
+
+#actionRunning {
+  margin: 0 16px;
+  line-height: 24px;
+}
+
+#actionRunning svg {
+  display: inline-block;
+  fill: rgb(128, 128, 128);
+  margin-right: 10px;
+  vertical-align: top;
+  animation: loadingIconAnimation 2s linear infinite;
+  width: 18px !important;
+  height: 24px !important;
+}
+
+@keyframes loadingIconAnimation {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+#loadingHeader {
+  text-align: center;
+  line-height: 32px;
+}
+
+#loadingHeader svg {
+  display: inline;
+  fill: rgb(128, 128, 128);
+  margin-right: 10px;
+  vertical-align: top;
+  animation: loadingIconAnimation 2s linear infinite;
+  width: 18px;
+  height: 24px;
+}
+
+.toast {
+  position: fixed;
+  right: 14px;
+  bottom: 14px;
+  z-index: 1300;
+  max-width: 440px;
+  padding: 7px 12px;
+  border-radius: 5px;
+  background: var(--gg-menu-bg);
+  color: var(--gg-menu-fg);
+  border: 1px solid var(--gg-border-soft);
+  box-shadow: 0 4px 16px var(--gg-shadow);
+  font-size: 13px;
+  white-space: pre-wrap;
+  cursor: pointer;
+}
+
+.toast.error {
+  border-color: #f85149;
+  color: #ffa198;
+}
+
+.toast.sticky {
+  border-left-width: 3px;
+}
+
+.toast[hidden] {
+  display: none;
+}
+
+/* Remote helper indicator */
+.remote-helper-badge {
+  background: rgba(56, 139, 253, 0.18);
+  border: 1px solid rgba(56, 139, 253, 0.45);
+  color: var(--gg-fg);
+  border-radius: 4px;
+  padding: 1px 6px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  line-height: 18px;
+}
+
+.remote-helper-badge[hidden] {
+  display: none;
+}
+
+/* Tooltip */
+.tooltip {
+  position: fixed;
+  z-index: 1200;
+  max-width: 420px;
+  padding: 6px 10px;
+  background: var(--gg-menu-bg);
+  color: var(--gg-menu-fg);
+  border: 2px solid var(--gg-border-soft);
+  border-radius: 5px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  font-size: 13px;
+  line-height: 18px;
+  pointer-events: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.tooltip[hidden] {
+  display: none;
+}
+
+.tooltip-title {
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+
+.tooltip-row {
+  color: var(--gg-muted);
+}
+
+.tooltip-label {
+  color: var(--gg-fg);
+  font-weight: 600;
+}
+
+/* Empty / error rows */
+.empty,
+.empty-row td {
+  padding: 10px 12px !important;
+  color: var(--gg-muted);
+  white-space: normal !important;
+  height: auto !important;
+  line-height: 18px !important;
+}
+
+.empty.error {
+  color: var(--gg-deleted);
+}
+
+/* Find marks */
+.find-match {
+  background: #d29922;
+  color: #161616;
+  border-radius: 2px;
+  padding: 0;
+}
+
+.find-match.current {
+  background: #f0883e;
+  outline: 2px solid #f0883e;
+  outline-offset: 0;
+}
+
+/* Modals (settings, tag details, remote mapping). */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  background: rgba(0, 0, 0, 0.35);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 36px;
+}
+
+.modal {
+  width: min(620px, calc(100vw - 24px));
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--gg-menu-bg);
+  color: var(--gg-menu-fg);
+  border: 1px solid var(--gg-border-soft);
+  border-radius: 8px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+}
+
+.modal.small {
+  width: min(460px, calc(100vw - 24px));
+}
+
+.modal-title {
+  padding: 10px 12px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--gg-border-soft);
+}
+
+.modal-body {
+  padding: 10px 12px;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.modal-message {
+  color: var(--gg-muted);
+  line-height: 18px;
+  white-space: pre-wrap;
+}
+
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--gg-border-soft);
+}
+
+.dialog-btn {
+  background: var(--gg-secondary);
+  color: var(--gg-secondary-fg);
+  border: 1px solid var(--gg-border-soft);
+  border-radius: 4px;
+  padding: 4px 12px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+.dialog-btn.primary {
+  background: var(--gg-primary);
+  color: var(--gg-primary-fg);
+  border-color: transparent;
+}
+
+.dialog-btn.danger {
+  background: #da3633;
+  color: #fff;
+  border-color: transparent;
+}
+
+.field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--gg-muted);
+}
+
+.field-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--gg-fg);
+}
+
+.field-input,
+.search-input {
+  background: var(--gg-input-bg);
+  color: var(--gg-fg);
+  border: 1px solid var(--gg-border-soft);
+  border-radius: 4px;
+  padding: 5px 8px;
+  font-family: inherit;
+  font-size: 13px;
+  width: 100%;
+}
+
+.field-input:focus {
+  outline: 1px solid var(--gg-focus);
+  outline-offset: -1px;
+}
+
+.field-input.invalid {
+  border-color: var(--gg-deleted);
+  outline-color: var(--gg-deleted);
+}
+
+.field-hint {
+  font-size: 11px;
+  color: var(--gg-muted);
+  line-height: 16px;
+}
+
+.ref-validation-hint {
+  color: var(--gg-deleted);
+}
+
+.settings-tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--gg-border-soft);
+  margin: -2px 0 4px;
+  position: sticky;
+  top: -10px;
+  background: var(--gg-menu-bg);
+  z-index: 1;
+  padding-top: 2px;
+}
+
+.settings-tab {
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--gg-muted);
+  font-family: inherit;
+  font-size: 13px;
+  padding: 5px 10px;
+  cursor: pointer;
+}
+
+.settings-tab:hover {
+  color: var(--gg-fg);
+}
+
+.settings-tab.active {
+  color: var(--gg-fg);
+  border-bottom-color: var(--gg-primary);
+  font-weight: 600;
+}
+
+.settings-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+}
+
+.settings-section {
+  border: 1px solid var(--gg-border-soft);
+  border-radius: 5px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.settings-section h3 {
+  margin: 0;
+  font-size: 13px;
+}
+
+.small-btn {
+  background: var(--gg-secondary);
+  color: var(--gg-secondary-fg);
+  border: 1px solid var(--gg-border-soft);
+  border-radius: 3px;
+  padding: 2px 6px;
+  font-size: 11px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.small-btn:hover {
+  filter: brightness(1.1);
+}
+
+.small-btn.danger {
+  color: #f85149;
+}
+
+.remote-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 0;
+  flex-wrap: wrap;
+}
+
+.remote-name {
+  font-weight: 600;
+  min-width: 70px;
+}
+
+.remote-url {
+  flex: 1;
+  min-width: 120px;
+  color: var(--gg-muted);
+  font-family: var(--gg-mono-font);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.remote-form {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.remote-form .field-input {
+  flex: 1;
+  min-width: 110px;
+}
+
+.palette-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+}
+
+.palette-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--gg-muted);
+}
+
+.palette-item input[type='color'] {
+  width: 28px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid var(--gg-border-soft);
+  background: transparent;
+}
+
+.mapping-hosts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mapping-host {
+  border: 1px solid var(--gg-border-soft);
+  border-radius: 5px;
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mapping-host-title {
+  font-weight: 600;
+  font-size: 12px;
+}
+
+.mapping-host .field-input {
+  font-size: 12px;
+}
+
+textarea.field-input {
+  resize: vertical;
+  font-family: var(--gg-mono-font);
+}
+
+.user-details-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.user-details-actions {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.dialog-error {
+  color: #f85149;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.dialog-status {
+  color: var(--gg-added);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.fatal-error {
+  margin: 12px;
+  padding: 10px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: var(--gg-deleted);
+  border: 1px solid var(--gg-deleted);
+  border-radius: 4px;
+  background: var(--gg-bg);
+}
+
+@media (max-width: 640px) {
+  .settings-grid {
+    grid-template-columns: 1fr;
+  }
+  #commitDetailsSummary {
+    width: 50%;
+  }
+  #commitDetailsFiles {
+    left: 50%;
+    right: 26px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #commitGraph,
+  .icon-btn,
+  .roundedBtn {
+    animation: none !important;
+  }
+}

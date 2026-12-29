@@ -1,0 +1,1455 @@
+/*
+ * Orca Source Control panel — VSCode 1.151.1-derived view styles.
+ *
+ * Base primitive/tree/SCM styles are ported from VSCode in src/ui-next/ui-next.css
+ * (MIT, Microsoft Corporation) and codicon glyphs in src/ui-next/codicons.css
+ * (@vscode/codicons 0.0.46-54, icons CC-BY-4.0 / code MIT). This file adds the
+ * Orca panel chrome (pane header, scope/session bar, toasts, notices, dialogs,
+ * Remote Mapping Settings, branch picker) using VSCode --vscode-* tokens, which
+ * theme.js bridges to Orca host --orca-* variables with a VSCode 2026 fallback.
+ */
+:root {
+  color-scheme: light dark;
+  --panel-ui-font: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', 'Helvetica Neue', Arial,
+    sans-serif;
+  --panel-mono-font: 'SF Mono', Monaco, Menlo, Consolas, 'Ubuntu Mono', 'Liberation Mono', 'Courier New',
+    monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--vscode-sideBar-background, #f8f8f8);
+  color: var(--vscode-sideBar-foreground, #333333);
+  font-family: var(--panel-ui-font);
+  font-size: 13px;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+}
+
+#workbench.monaco-workbench {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--vscode-sideBar-background, #f8f8f8);
+  color: var(--vscode-sideBar-foreground, #333333);
+  font-family: var(--panel-ui-font);
+  font-size: 13px;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+input,
+textarea,
+select,
+.monaco-inputbox input,
+.monaco-inputbox textarea {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
+}
+
+/* ---------------------------------------------------------------------------
+ * View pane header (VSCode pane title + ActionBar actions)
+ * ------------------------------------------------------------------------- */
+.scm-pane-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex: none;
+  height: 35px;
+  padding: 0 4px 0 12px;
+  background: var(--vscode-sideBar-background, #f8f8f8);
+  color: var(--vscode-sideBarTitle-foreground, var(--vscode-sideBar-foreground, #333333));
+  border-bottom: 1px solid var(--vscode-sideBar-border, transparent);
+}
+
+.scm-pane-header .title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 22px;
+}
+
+.scm-pane-header .title-actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+}
+
+.scm-pane-header .monaco-toolbar {
+  display: flex;
+  align-items: center;
+}
+
+.scm-pane-header .monaco-action-bar {
+  height: 28px;
+}
+
+.scm-pane-header .monaco-action-bar .actions-container {
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+.scm-pane-header .monaco-action-bar .action-item {
+  display: flex;
+  align-items: center;
+}
+
+.scm-pane-header .monaco-action-bar .action-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 3px;
+  border-radius: var(--vscode-cornerRadius-medium, 5px);
+  color: var(--vscode-icon-foreground, #424242);
+  font-size: 16px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.scm-pane-header .monaco-action-bar .action-label:hover {
+  background: var(--vscode-toolbar-hoverBackground, rgba(90, 93, 94, 0.16));
+}
+
+.scm-pane-header .monaco-action-bar .action-label.collapse-all-expand {
+  color: var(--vscode-textLink-foreground, var(--vscode-foreground, #333333));
+}
+
+.progress-slot {
+  flex: none;
+  position: relative;
+  height: 2px;
+  z-index: 6;
+}
+
+.progress-slot .monaco-progress-container {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 2px;
+}
+
+.progress-slot .monaco-progress-container .progress-bit {
+  background-color: var(--vscode-progressBar-background, #0e70c0);
+}
+
+/* ---------------------------------------------------------------------------
+ * Content view
+ * ------------------------------------------------------------------------- */
+#root.scm-view {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  height: auto;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  background: var(--vscode-sideBar-background, #f8f8f8);
+  color: var(--vscode-sideBar-foreground, #333333);
+  outline: none;
+}
+
+.scope-slot {
+  flex: none;
+}
+
+.scope-bar {
+  padding: 4px 8px 2px;
+}
+
+.scope-btn {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  height: 24px;
+  padding: 0 6px;
+  border: 1px solid var(--vscode-dropdown-border, transparent);
+  border-radius: var(--vscode-cornerRadius-small, 2px);
+  background: var(--vscode-dropdown-background, var(--vscode-input-background, #ffffff));
+  color: var(--vscode-dropdown-foreground, var(--vscode-foreground, #333333));
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.scope-btn:hover {
+  border-color: var(--vscode-dropdown-border, var(--vscode-widget-border, transparent));
+  background: var(--vscode-dropdown-listBackground, var(--vscode-dropdown-background, #ffffff));
+}
+
+.scope-btn:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, #007fd4);
+  outline-offset: -1px;
+}
+
+.scope-prefix {
+  flex: none;
+  color: var(--vscode-descriptionForeground, #717171);
+  font-size: 11px;
+}
+
+.scope-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scope-hint {
+  padding: 0 10px 4px;
+  color: var(--vscode-descriptionForeground, #717171);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Bottom notification dock: overlays list bottom, stays above footer/status bar,
+ * stacks multiple toasts upward, and never takes layout height from the rows. */
+.toast-root {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: stretch;
+  flex-wrap: nowrap;
+  gap: 6px;
+  max-height: 55%;
+  padding: 0 8px 8px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  box-sizing: border-box;
+  pointer-events: none;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+
+.toast-root:empty {
+  display: none;
+}
+
+.panel-toast {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  width: 100%;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--vscode-notificationsBorder, var(--vscode-widget-border, transparent));
+  border-left-width: 2px;
+  border-radius: var(--vscode-cornerRadius-medium, 4px);
+  background: var(--vscode-notifications-background, var(--vscode-sideBar-background, #ffffff));
+  color: var(--vscode-notifications-foreground, var(--vscode-foreground, #333333));
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);
+  font-size: 12px;
+  line-height: 17px;
+  position: relative;
+  z-index: 1;
+  flex: none;
+  box-sizing: border-box;
+  pointer-events: auto;
+}
+
+/* Keep the final scrollable rows reachable above the bottom toast dock. */
+.scm-view.has-toast .list-host .monaco-list > .monaco-scrollable-element {
+  padding-bottom: calc(var(--scm-toast-space, 64px) + 8px);
+  box-sizing: border-box;
+}
+
+.scm-view.has-toast .empty-slot {
+  padding-bottom: calc(var(--scm-toast-space, 64px) + 8px);
+  box-sizing: border-box;
+}
+
+.panel-toast.progress {
+  border-left-color: var(--vscode-progressBar-background, #0e70c0);
+}
+
+.panel-toast.success {
+  border-left-color: var(--vscode-gitDecoration-addedResourceForeground, #54b054);
+}
+
+.panel-toast.error {
+  border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground, #be1100));
+  background: var(--vscode-inputValidation-errorBackground, var(--vscode-notifications-background, #ffffff));
+}
+
+.panel-toast.info {
+  border-left-color: var(--vscode-textLink-foreground, #006ab1);
+}
+
+.toast-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.toast-title {
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.toast-detail {
+  margin-top: 2px;
+  color: var(--vscode-descriptionForeground, #717171);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.panel-toast.error .toast-detail {
+  color: var(--vscode-foreground, #333333);
+}
+
+.toast-close {
+  flex: none;
+  padding: 0 2px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font-size: 14px;
+  line-height: 15px;
+  cursor: pointer;
+  opacity: 0.8;
+}
+
+.toast-close:hover {
+  opacity: 1;
+}
+
+.panel-banners {
+  flex: none;
+}
+
+.empty-slot {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+
+.empty {
+  padding: 8px 12px;
+  color: var(--vscode-descriptionForeground, #717171);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.empty.small {
+  padding: 4px 8px;
+  font-size: 11px;
+}
+
+.remote-notice {
+  padding: 4px 8px;
+  color: var(--vscode-descriptionForeground, #717171);
+  font-size: 12px;
+  line-height: 17px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.remote-helper-notice {
+  border-left: 2px solid var(--vscode-textLink-foreground, #006ab1);
+  background: var(--vscode-textBlockQuote-background, transparent);
+}
+
+.list-host {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* ---------------------------------------------------------------------------
+ * Virtualized tree (VSCode list/tree + SCM row templates)
+ * ------------------------------------------------------------------------- */
+.list-host .monaco-list {
+  height: 100%;
+  width: 100%;
+  outline: none;
+  background: transparent;
+}
+
+.scm-view .monaco-list-row {
+  color: var(--vscode-sideBar-foreground, #333333);
+  font-size: 13px;
+  line-height: 22px;
+  cursor: default;
+}
+
+.scm-view .monaco-list-row:hover {
+  background: var(--vscode-list-hoverBackground, rgba(160, 160, 160, 0.15));
+}
+
+.scm-view .monaco-list-row.focused-wt,
+.scm-view .monaco-list-row.focused {
+  background: var(--vscode-list-inactiveSelectionBackground, rgba(160, 160, 160, 0.18));
+}
+
+.scm-view .monaco-list-row:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder, #007fd4);
+  outline-offset: -1px;
+}
+
+.scm-view .monaco-tl-contents {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+}
+
+.scm-view .monaco-tl-twistie {
+  color: var(--vscode-icon-foreground, #424242);
+  opacity: 0.9;
+  cursor: pointer;
+}
+
+.scm-view .monaco-tl-twistie.collapsible:hover {
+  background: var(--vscode-toolbar-hoverBackground, rgba(90, 93, 94, 0.16));
+}
+
+/* SCM tree geometry: row paddingLeft = basePadding + depth * indentSize.
+ * Guides occupy the indent slots from basePadding up to (but never into) the
+ * twistie/chevron slot, so they can never overlap chevrons, icons or labels. */
+.scm-view .monaco-list-row {
+  --scm-tl-base: 8px;
+  --scm-tl-indent: 8px;
+}
+
+.scm-view .monaco-tl-row {
+  box-sizing: border-box;
+  padding-left: calc(var(--scm-tl-base, 8px) + var(--scm-tl-depth, 0) * var(--scm-tl-indent, 8px));
+}
+
+.scm-view .monaco-tl-indent {
+  left: var(--scm-tl-base, 8px);
+  display: flex;
+  align-items: stretch;
+  width: auto;
+}
+
+.scm-view .monaco-tl-indent > .indent-guide {
+  flex: 0 0 auto;
+  width: var(--scm-tl-indent, 8px);
+}
+
+.scm-view .monaco-list:focus-within .monaco-tl-indent > .indent-guide {
+  opacity: 1;
+  border-color: var(--vscode-tree-inactiveIndentGuidesStroke, #a9a9a966);
+}
+
+.scm-view .monaco-list:focus-within .monaco-tl-indent > .indent-guide.active {
+  border-color: var(--vscode-tree-indentGuidesStroke, #a9a9a9);
+}
+
+.scm-view .monaco-tl-twistie {
+  box-sizing: border-box;
+  width: 22px;
+  flex: 0 0 22px;
+  padding: 0 6px 0 0;
+  margin: 0;
+  transform: none;
+  display: flex !important;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  z-index: 1;
+  font-size: 16px;
+  line-height: 1;
+}
+
+.spacer {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Row action bars (worktree / repo / group / resource) */
+.scm-view .monaco-list-row .actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+}
+
+.scm-view .monaco-list-row .actions .monaco-toolbar {
+  display: flex;
+  align-items: center;
+}
+
+.scm-view .monaco-list-row .actions .monaco-action-bar {
+  height: 22px;
+}
+
+.scm-view .monaco-list-row .actions .actions-container {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 1px;
+}
+
+.scm-view .monaco-list-row .actions .action-item {
+  display: flex;
+  align-items: center;
+  padding-left: 1px;
+}
+
+.scm-view .monaco-list-row .actions .action-label {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 3px;
+  border-radius: var(--vscode-cornerRadius-medium, 4px);
+  color: var(--vscode-icon-foreground, #424242);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.scm-view .monaco-list-row .actions .action-label.icon,
+.scm-view .monaco-list-row .actions .action-label.codicon {
+  width: 22px;
+  padding: 0 3px;
+  justify-content: center;
+  font-size: 16px;
+  line-height: 16px;
+}
+
+.scm-view .monaco-list-row .actions .action-label:hover {
+  background: var(--vscode-toolbar-hoverBackground, rgba(90, 93, 94, 0.16));
+}
+
+.scm-view .monaco-list-row .actions .action-label > .codicon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  line-height: 16px;
+  flex: none;
+}
+
+.scm-view .monaco-list-row .actions .action-label > span:not(.codicon) {
+  margin-left: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.scm-view .monaco-list-row .actions .action-label.icon > span:not(.codicon) {
+  margin-left: 0;
+}
+
+.scm-view .monaco-list-row .actions .action-item.disabled .action-label {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.scm-view .monaco-list-row .actions .action-item.disabled .action-label:hover {
+  background: transparent;
+}
+
+/* Repo provider row */
+.scm-view .monaco-list-row.repo-row .scm-provider.repo-header {
+  display: flex;
+  align-items: center;
+  gap: 0;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding-right: 12px;
+  cursor: pointer;
+}
+
+.scm-view .monaco-list-row.repo-row .scm-provider.repo-header > .icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-right: 2px;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--vscode-icon-foreground, #424242);
+}
+
+.scm-view .monaco-list-row.repo-row .scm-provider.repo-header > .monaco-icon-label {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+
+.scm-view .monaco-list-row.repo-row .repo-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--vscode-sideBar-foreground, #333333);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.scm-view .monaco-list-row.repo-row .repo-changes,
+.scm-view .monaco-list-row.repo-row .repo-branch {
+  flex: none;
+  margin-left: 6px;
+  color: var(--vscode-descriptionForeground, #717171);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.scm-view .monaco-list-row.repo-row .host-badge {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 104px;
+  margin-left: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 0 4px;
+  height: 16px;
+  line-height: 16px;
+  border-radius: 3px;
+  background: var(--vscode-badge-background, #c4c4c4);
+  color: var(--vscode-badge-foreground, #333333);
+  font-size: 9px;
+}
+
+.scm-view .monaco-list-row.repo-row .scm-provider > .actions {
+  flex: 0 0 auto;
+  margin-left: 4px;
+  justify-content: flex-end;
+  overflow: visible;
+}
+
+/* Worktree row */
+.scm-view .monaco-list-row.wt-row .wt-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding-right: 12px;
+  cursor: pointer;
+}
+
+.scm-view .monaco-list-row.wt-row .wt-icon {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  line-height: 1;
+  color: var(--vscode-icon-foreground, #424242);
+}
+
+.scm-view .monaco-list-row.wt-row .wt-name {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--vscode-sideBar-foreground, #333333);
+}
+
+.scm-view .monaco-list-row.wt-row .wt-badge {
+  flex: none;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--vscode-badge-background, #c4c4c4);
+  color: var(--vscode-badge-foreground, #333333);
+  font-size: 9px;
+  line-height: 14px;
+}
+
+.scm-view .monaco-list-row.wt-row .current-badge {
+  flex: none;
+  height: 14px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: var(--vscode-button-background, #007acc);
+  color: var(--vscode-button-foreground, #ffffff);
+  font-size: 9px;
+  line-height: 14px;
+}
+
+.scm-view .monaco-list-row.wt-row .wt-counts {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-left: 6px;
+  color: var(--vscode-descriptionForeground, #717171);
+  font-size: 10px;
+  white-space: nowrap;
+}
+
+.scm-view .monaco-list-row.wt-row .wt-actions {
+  flex: 0 0 auto;
+  margin-left: 6px;
+  justify-content: flex-end;
+  overflow: visible;
+}
+
+.scm-view .monaco-list-row.wt-row .wt-actions .action-label.branch-btn {
+  max-width: 150px;
+}
+
+.scm-view .monaco-list-row.wt-row .wt-actions .action-label.sync-btn {
+  color: var(--vscode-descriptionForeground, #717171);
+}
+
+.scm-view .monaco-list-row.wt-row .wt-actions .action-label.syncing {
+  opacity: 0.78;
+  cursor: progress;
+}
+
+/* SCM input / commit box */
+.scm-view .monaco-list-row.input-row .scm-input {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  padding: 4px 8px;
+  width: 100%;
+}
+
+.scm-view .scm-editor {
+  box-sizing: border-box;
+  width: 100%;
+  height: 28px;
+  display: flex;
+  align-items: flex-start;
+  border: 1px solid var(--vscode-input-border, transparent);
+  background-color: var(--vscode-input-background, #ffffff);
+  border-radius: var(--vscode-cornerRadius-medium, 4px);
+}
+
+.scm-view .scm-editor.synthetic-focus {
+  outline: 1px solid var(--vscode-focusBorder, #007fd4);
+  outline-offset: -1px;
+}
+
+.scm-view .scm-editor-container {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+.scm-view .scm-commit-textarea {
+  width: 100%;
+  height: 26px;
+  min-height: 26px;
+  max-height: 96px;
+  margin: 0;
+  padding: 4px 6px;
+  border: none;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--vscode-input-foreground, #333333);
+  font-family: var(--panel-ui-font);
+  font-size: 13px;
+  line-height: 18px;
+  overflow-y: auto;
+  box-sizing: border-box;
+}
+
+.scm-view .scm-commit-textarea::placeholder {
+  color: var(--vscode-input-placeholderForeground, #767676);
+  opacity: 1;
+}
+
+.scm-view .scm-editor-toolbar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 26px;
+  padding: 1px 3px 1px 1px;
+}
+
+.scm-view .scm-editor-toolbar .monaco-action-bar {
+  height: 22px;
+}
+
+.scm-view .scm-editor-toolbar .monaco-action-bar .actions-container {
+  justify-content: flex-end;
+}
+
+.scm-view .scm-editor-toolbar .action-item {
+  display: flex;
+  align-items: center;
+}
+
+.scm-view .scm-editor-toolbar .action-label {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: var(--vscode-cornerRadius-medium, 4px);
+  color: var(--vscode-icon-foreground, #424242);
+  font-size: 16px;
+  line-height: 16px;
+  cursor: pointer;
+}
+
+.scm-view .scm-editor-toolbar .action-label:hover {
+  background: var(--vscode-toolbar-hoverBackground, rgba(90, 93, 94, 0.16));
+}
+
+.scm-view .monaco-list-row.commit-row-row .commit-row {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+  padding: 4px 8px;
+}
+
+.scm-view .monaco-list-row.commit-row-row .commit-row .monaco-button-dropdown {
+  width: 100%;
+  height: 28px;
+  display: flex;
+}
+
+.scm-view .monaco-list-row.commit-row-row .commit-row .monaco-button-dropdown > .monaco-text-button {
+  flex: 1;
+  justify-content: center;
+  height: 28px;
+  min-width: 0;
+}
+
+.scm-view .monaco-list-row.commit-row-row .commit-row .monaco-button-dropdown > .monaco-dropdown-button {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+}
+
+/* Resource group / SCM tree rows */
+.scm-view .monaco-list-row.group-row .resource-group {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  width: 100%;
+  min-width: 0;
+  gap: 4px;
+  padding-right: 12px;
+}
+
+.scm-view .monaco-list-row.group-row .resource-group > .name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--vscode-sideBarSectionHeader-foreground, var(--vscode-sideBar-foreground, #333333));
+  font-weight: 600;
+}
+
+.scm-view .monaco-list-row.group-row .resource-group > .count {
+  flex: none;
+  margin-left: 6px;
+  margin-right: 3px;
+}
+
+.scm-view .monaco-list-row.group-row .monaco-count-badge,
+.scm-view .monaco-list-row .monaco-count-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--vscode-badge-background, #c4c4c4);
+  color: var(--vscode-badge-foreground, #333333);
+  font-size: 10px;
+  line-height: 16px;
+  font-weight: 400;
+}
+
+.scm-view .monaco-list-row.group-row .actions,
+.scm-view .monaco-list-row.folder-row .actions,
+.scm-view .monaco-list-row.file-row .actions {
+  opacity: 0;
+  transition: opacity 0.1s linear;
+}
+
+.scm-view .monaco-list-row.group-row:hover .actions,
+.scm-view .monaco-list-row.group-row:focus-within .actions,
+.scm-view .monaco-list-row.folder-row:hover .actions,
+.scm-view .monaco-list-row.folder-row:focus-within .actions,
+.scm-view .monaco-list-row.file-row:hover .actions,
+.scm-view .monaco-list-row.file-row:focus-within .actions {
+  opacity: 1;
+}
+
+.scm-view .monaco-list-row .resource {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  width: 100%;
+  min-width: 0;
+  padding-right: 12px;
+  box-sizing: border-box;
+}
+
+.scm-view .monaco-list-row .resource > .name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.scm-view .monaco-list-row .resource > .name > .monaco-icon-label {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-width: 0;
+}
+
+.scm-view .monaco-list-row .resource > .name > .monaco-icon-label > .monaco-icon-label-iconpath {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 22px;
+  margin-right: 6px;
+  font-size: 16px;
+  line-height: 16px;
+}
+
+.scm-view .monaco-list-row .resource > .name > .monaco-icon-label > .monaco-icon-label-container {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.scm-view .monaco-list-row .resource > .name > .monaco-icon-label .label-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--vscode-sideBar-foreground, #333333);
+  text-decoration: none;
+}
+
+.scm-view .monaco-list-row.folder-row .label-name {
+  color: var(--vscode-sideBar-foreground, #333333);
+}
+
+.scm-view .monaco-list-row .resource > .name > .monaco-icon-label > .actions {
+  flex: none;
+  margin-left: 4px;
+}
+
+.scm-view .monaco-list-row .resource > .name > .monaco-icon-label > .monaco-decoration-badge-content {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 14px;
+  height: 16px;
+  margin-right: 3px;
+  padding-left: 2px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.scm-view .monaco-list-row.file-row {
+  cursor: pointer;
+}
+
+.scm-view .monaco-list-row.folder-row {
+  cursor: pointer;
+}
+
+/* Truncated changes notice / Load more */
+.changes-truncated {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: calc(100% - 8px);
+  margin: 4px 4px 2px 0;
+  padding: 4px 6px;
+  border: 1px dashed var(--vscode-widget-border, var(--vscode-contrastBorder, #c8c8c8));
+  border-radius: var(--vscode-cornerRadius-medium, 4px);
+  background: var(--vscode-textBlockQuote-background, transparent);
+  color: var(--vscode-descriptionForeground, #717171);
+  font-size: 11px;
+  line-height: 15px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.changes-truncated-text {
+  flex: 1 1 150px;
+  min-width: 0;
+  white-space: normal;
+}
+
+.small-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: var(--vscode-cornerRadius-small, 2px);
+  background: var(--vscode-button-secondaryBackground, var(--vscode-button-background, #007acc));
+  color: var(--vscode-button-secondaryForeground, var(--vscode-button-foreground, #ffffff));
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 20px;
+  cursor: pointer;
+}
+
+.small-btn:hover:not(:disabled) {
+  background: var(--vscode-button-secondaryHoverBackground, var(--vscode-button-hoverBackground, #0062a3));
+}
+
+.small-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.small-btn.danger {
+  background: var(--vscode-inputValidation-errorBackground, var(--vscode-button-secondaryBackground, #c72e2e));
+  color: var(--vscode-errorForeground, #ffffff);
+  border-color: var(--vscode-inputValidation-errorBorder, transparent);
+}
+
+.load-more-changes {
+  flex: none;
+}
+
+/* Other dirty/recent repository groups */
+.scm-view .monaco-list-row.other-group-row {
+  display: flex;
+  align-items: center;
+  padding: 0 8px;
+  border-top: 1px solid var(--vscode-sideBar-border, var(--vscode-widget-border, transparent));
+}
+
+.other-dirty-header {
+  width: 100%;
+  height: 24px;
+  padding: 0 4px;
+  border: none;
+  border-radius: var(--vscode-cornerRadius-small, 2px);
+  background: transparent;
+  color: var(--vscode-sideBarSectionHeader-foreground, var(--vscode-sideBar-foreground, #333333));
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.other-dirty-header:hover {
+  background: var(--vscode-list-hoverBackground, rgba(160, 160, 160, 0.15));
+}
+
+/* Footer status line (Orca panel status) */
+.status {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  height: 20px;
+  padding: 0 8px;
+  border-top: 1px solid var(--vscode-sideBar-border, var(--vscode-widget-border, transparent));
+  background: var(--vscode-sideBar-background, #f8f8f8);
+  color: var(--vscode-descriptionForeground, #717171);
+  font-size: 10px;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+#status-main,
+#status-msg {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#status-main {
+  flex: 0 1 auto;
+}
+
+#status-msg {
+  flex: 1 1 auto;
+  text-align: right;
+  color: var(--vscode-sideBar-foreground, #333333);
+  opacity: 0.85;
+}
+
+/* Context menu extras (menu styling lives in ui-next.css) */
+.context-view .monaco-menu .action-label.danger {
+  color: var(--vscode-errorForeground, #be1100);
+}
+
+.monaco-menu .action-label.icon {
+  display: inline-flex;
+  align-items: center;
+}
+
+.monaco-menu .action-label.codicon::before {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-right: 6px;
+  font-size: 16px;
+  line-height: 16px;
+  flex: none;
+}
+
+.monaco-menu .action-label > .codicon {
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  line-height: 16px;
+}
+
+/* ---------------------------------------------------------------------------
+ * Modal dialogs (confirm / prompt / branch picker / Remote Mapping Settings)
+ * ------------------------------------------------------------------------- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.modal {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px);
+  overflow: hidden;
+  background: var(--vscode-editorWidget-background, var(--vscode-sideBar-background, #ffffff));
+  color: var(--vscode-editorWidget-foreground, var(--vscode-foreground, #333333));
+  border: 1px solid var(--vscode-editorWidget-border, var(--vscode-widget-border, #c8c8c8));
+  border-radius: var(--vscode-cornerRadius-large, 6px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  font-size: 13px;
+}
+
+.modal-title {
+  flex: none;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--vscode-widget-border, transparent);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.modal-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+}
+
+.modal-message {
+  font-size: 13px;
+  line-height: 19px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.modal-actions {
+  flex: none;
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--vscode-widget-border, transparent);
+}
+
+.modal-actions .monaco-button.dialog-btn {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 64px;
+  height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+  line-height: 24px;
+  border-radius: var(--vscode-cornerRadius-small, 2px);
+}
+
+.modal-actions .monaco-button.dialog-btn.danger {
+  background: var(--vscode-errorForeground, #be1100);
+  color: #ffffff;
+}
+
+.modal-actions .monaco-button.dialog-btn.clear {
+  background: var(--vscode-button-secondaryBackground, var(--vscode-button-background, #007acc));
+  color: var(--vscode-button-secondaryForeground, var(--vscode-button-foreground, #ffffff));
+}
+
+.field-label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: var(--vscode-foreground, #333333);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.field-label > span {
+  color: var(--vscode-descriptionForeground, #717171);
+  font-size: 11px;
+}
+
+.field-label .monaco-inputbox {
+  width: 100%;
+}
+
+.field-input,
+.modal select.field-input {
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--vscode-dropdown-border, var(--vscode-input-border, transparent));
+  border-radius: var(--vscode-cornerRadius-small, 2px);
+  background: var(--vscode-dropdown-background, var(--vscode-input-background, #ffffff));
+  color: var(--vscode-dropdown-foreground, var(--vscode-input-foreground, #333333));
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.field-hint {
+  color: var(--vscode-descriptionForeground, #717171);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.mapping-hosts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mapping-host {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid var(--vscode-widget-border, var(--vscode-editorWidget-border, transparent));
+  border-radius: var(--vscode-cornerRadius-medium, 4px);
+  background: var(--vscode-sideBar-background, transparent);
+}
+
+.mapping-host-title {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.remote-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.dialog-error {
+  padding: 6px 8px;
+  border: 1px solid var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground, #be1100));
+  border-radius: var(--vscode-cornerRadius-small, 2px);
+  background: var(--vscode-inputValidation-errorBackground, transparent);
+  color: var(--vscode-foreground, #333333);
+  font-size: 12px;
+  line-height: 17px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.dialog-status {
+  color: var(--vscode-descriptionForeground, #717171);
+  font-size: 12px;
+  line-height: 17px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Branch picker */
+.modal .monaco-findInput {
+  width: 100%;
+}
+
+.ref-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  max-height: 45vh;
+  overflow: auto;
+}
+
+.ref-list .menu-title {
+  padding: 6px 6px 2px;
+  color: var(--vscode-descriptionForeground, #717171);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.ref-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 24px;
+  padding: 2px 6px;
+  border: none;
+  border-radius: var(--vscode-cornerRadius-small, 2px);
+  background: transparent;
+  color: var(--vscode-foreground, #333333);
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.ref-item:hover {
+  background: var(--vscode-list-hoverBackground, rgba(160, 160, 160, 0.15));
+}
+
+.ref-item.current {
+  background: var(--vscode-list-activeSelectionBackground, rgba(0, 102, 204, 0.18));
+  color: var(--vscode-list-activeSelectionForeground, var(--vscode-foreground, #333333));
+}
+
+.ref-item .ref-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  color: var(--vscode-icon-foreground, #424242);
+  flex: none;
+}
+
+.ref-item .ref-kind {
+  margin-left: auto;
+  color: var(--vscode-descriptionForeground, #717171);
+  font-size: 10px;
+}
+
+/* Legacy overlay layer kept hidden in the VSCode-derived panel */
+.overlay-layer {
+  display: none !important;
+}
+
+/* Reduced motion */
+@media (max-width: 390px) {
+  .scm-view .monaco-list-row.wt-row .wt-counts {
+    display: none;
+  }
+
+  .scm-view .monaco-list-row.wt-row .wt-header {
+    gap: 3px;
+  }
+
+  .scm-view .monaco-list-row.wt-row .wt-actions .action-item {
+    padding-left: 0;
+  }
+
+  .scm-view .monaco-list-row.wt-row .wt-actions .action-label {
+    padding: 0 2px;
+  }
+
+  .scm-view .monaco-list-row.wt-row .wt-actions .action-label.icon {
+    width: 20px;
+  }
+
+  .scm-view .monaco-list-row.wt-row .wt-actions .action-label.branch-btn {
+    max-width: 84px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .codicon-modifier-spin,
+  .codicon-refresh.codicon-modifier-spin,
+  .codicon-sync.codicon-modifier-spin,
+  .codicon-loading.codicon-modifier-spin,
+  .monaco-progress-container .progress-bit {
+    animation: none !important;
+  }
+
+  .scm-view .monaco-list-row.group-row .actions,
+  .scm-view .monaco-list-row.folder-row .actions,
+  .scm-view .monaco-list-row.file-row .actions {
+    transition: none;
+  }
+}
+
+.monaco-reduce-motion .codicon-refresh.codicon-modifier-spin,
+.monaco-reduce-motion .codicon-sync.codicon-modifier-spin,
+.monaco-reduce-motion .codicon-loading.codicon-modifier-spin {
+  animation: none !important;
+}

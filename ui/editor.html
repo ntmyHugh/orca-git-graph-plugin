@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Git Diff</title>
+    <script type="module" crossorigin src="./assets/editor-BEBOjmzw.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/editor-BaoC6Hem.css">
+  </head>
+  <body>
+    <div id="view">
+      <header class="diff-header">
+        <div class="diff-header-row">
+          <div class="diff-title">
+            <span id="diff-file" class="diff-file-path">Loading diff…</span>
+            <span id="diff-status" class="file-status" hidden></span>
+            <span id="diff-scope" class="diff-scope"></span>
+          </div>
+          <span id="diff-stats" class="diff-stats"></span>
+          <div class="diff-controls">
+            <button
+              id="prev-change"
+              class="icon-btn change-nav"
+              type="button"
+              title="Previous change (Alt+Up)"
+              aria-label="Previous change"
+              disabled
+            >
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M18 15l-6-6-6 6" />
+              </svg>
+            </button>
+            <span id="change-counter" class="change-counter" title="Current change">0 / 0</span>
+            <button
+              id="next-change"
+              class="icon-btn change-nav"
+              type="button"
+              title="Next change (Alt+Down)"
+              aria-label="Next change"
+              disabled
+            >
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8">
+                <path d="M6 9l6 6 6-6" />
+              </svg>
+            </button>
+            <button id="mode-inline" class="diff-mode-btn active" type="button" title="Inline diff">Inline</button>
+            <button id="mode-split" class="diff-mode-btn" type="button" title="Side-by-side diff">Side-by-side</button>
+            <button id="fold-toggle" class="diff-mode-btn" type="button" aria-pressed="false" title="Fold unchanged regions">Fold unchanged</button>
+            <button id="ignore-space-toggle" class="diff-mode-btn" type="button" aria-pressed="false" title="Ignore leading/trailing whitespace">Ignore whitespace</button>
+            <button
+              id="raw-toggle"
+              class="diff-mode-btn diff-raw-btn"
+              type="button"
+              aria-expanded="false"
+              title="Show raw unified patch"
+              disabled
+            >
+              Raw patch
+            </button>
+            <button id="refresh-btn" class="icon-btn" type="button" title="Refresh diff (Ctrl/Cmd+R)" aria-label="Refresh diff">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 12a8 8 0 10-2.3 5.7" /><path d="M20 5v5h-5" /></svg>
+            </button>
+          </div>
+        </div>
+        <div class="diff-source-labels" aria-label="Compared versions" hidden>
+          <span class="diff-source-label old">
+            <span class="diff-label-kind">Old</span>
+            <span id="diff-old-label" class="diff-label-value"></span>
+            <span id="diff-old-path" class="diff-label-path"></span>
+          </span>
+          <span class="diff-source-arrow" aria-hidden="true">↔</span>
+          <span class="diff-source-label new">
+            <span class="diff-label-kind">New</span>
+            <span id="diff-new-label" class="diff-label-value"></span>
+            <span id="diff-new-path" class="diff-label-path"></span>
+          </span>
+        </div>
+      </header>
+      <div id="diff-rename" class="diff-rename" hidden></div>
+      <main id="diff-body" class="diff-body">
+        <div id="diff-notices" class="diff-notices"></div>
+        <div id="diff-content" class="diff-content">
+          <div id="diff-state" class="diff-state">
+            <div id="diff-state-title" class="diff-state-title">Loading diff…</div>
+            <div id="diff-state-detail" class="diff-state-detail"></div>
+            <button id="state-retry" class="state-retry" type="button" hidden>Retry</button>
+          </div>
+          <div id="monaco-container" class="monaco-container" hidden></div>
+        </div>
+      </main>
+      <section id="raw-patch" class="diff-raw" hidden></section>
+    </div>
+  </body>
+</html>
