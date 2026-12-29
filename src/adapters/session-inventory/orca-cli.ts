@@ -56,6 +56,11 @@ export interface OrcaWorktreeRow {
   botHome?: boolean
   lineageParentKey?: string | null
   lastActivityAt?: number | null
+  hasAttachedPty?: boolean
+  liveTerminalCount?: number
+  lastOutputAt?: number | null
+  status?: string | null
+  sidebarStatus?: string | null
   agents?: OrcaWorktreeAgentRow[]
   environmentId?: string | null
 }
@@ -66,6 +71,8 @@ export interface OrcaChatRow {
   lastActivityAt?: number | null
   home?: boolean
   closed?: boolean
+  lastAsked?: string | null
+  lastTurnState?: string | null
 }
 
 export interface OrcaWorkItemRow {
@@ -360,6 +367,11 @@ export function createOrcaCliProbe(options: OrcaCliProbeOptions = {}): OrcaCliPr
               botHome: entry.botHome === true,
               lineageParentKey: lineage ? optionalClip(lineage.parentWorkspaceKey, 2048) : null,
               lastActivityAt: finiteNumberOrNull(entry.lastActivityAt),
+              hasAttachedPty: entry.hasAttachedPty === true,
+              liveTerminalCount: finiteNumberOrNull(entry.liveTerminalCount) ?? 0,
+              lastOutputAt: finiteNumberOrNull(entry.lastOutputAt),
+              status: optionalClip(entry.status, 64),
+              sidebarStatus: optionalClip(entry.sidebarStatus, 64),
               agents,
               environmentId: env ? optionalClip(env.id, 256) : null
             })
@@ -379,12 +391,15 @@ export function createOrcaCliProbe(options: OrcaCliProbeOptions = {}): OrcaCliPr
             const entry = raw as Record<string, unknown>
             const id = clip(entry.id, 256)
             if (!id) continue
+            const lastTurn = entry.lastTurn as Record<string, unknown> | null | undefined
             items.push({
               id,
               title: clip(entry.title, 512),
               lastActivityAt: finiteNumberOrNull(entry.lastActivityAt),
               home: entry.home === true,
-              closed: entry.closed === true
+              closed: entry.closed === true,
+              lastAsked: optionalClip(entry.lastAsked, 2048),
+              lastTurnState: lastTurn ? optionalClip(lastTurn.state, 64) : null
             })
           }
           return items

@@ -555,6 +555,22 @@ body {
   padding: 4px 2px;
 }
 
+.empty.scanning-state,
+.empty.error-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.empty.scanning-state .scanning-spinner {
+  flex: none;
+  font-size: 14px;
+}
+
+.empty.error-state {
+  color: var(--vscode-errorForeground, #f14c4c);
+}
+
 .status {
   flex: none;
   display: flex;

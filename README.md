@@ -45,12 +45,32 @@ are not part of the plugin's source distribution.
   Ignore whitespace, previous/next change navigation, theme sync with Orca tokens and
   optional raw patch view. Source Control file clicks reuse one preview diff tab (see
   Preview reuse below).
-- **Session-aware scope**: bot/chat/worker sessions can span repositories; bot home
-  folders are only anchors (never shown as repos or scanned for git), and the panel
-  resolves focused/base workspace scope roots with recent-activity limits. Other dirty
-  repos are grouped separately and clean unrelated repos are excluded. A scope/session
-  picker and persisted `sourceControl.sessionKey` / `sourceControl.scopeRoot` are
-  provided; when no session mapping is available, local focused behavior is used.
+- **Session-aware scope**: bot/chat/worker and bot-group sessions can span repositories;
+  bot home folders and bot-group home folders (for example `.orca/bots/group-bot`,
+  display name = group chat title) are only anchors (never shown as repos or scanned for
+  git). Read-only inventory resolves group membership from member bots' group chats
+  (`bot-group-member-*` ids / "shared group" asks), group work items and member
+  worktrees, ignoring stale member worktrees; the group appears once in the scope picker
+  as `<host> · 群聊 · <group name>` and scans only resolved member repository roots (never
+  all allowRoots/home). When a group's home terminal is live/recent and newer than the
+  stale focused workspace reported by `workspace.readContext`, the active group is used
+  instead of an unrelated local repo. Other dirty repos are grouped separately and clean
+  unrelated repos are excluded. A scope/session picker and persisted
+  `sourceControl.sessionKey` / `sourceControl.scopeRoot` are provided; when no session
+  mapping is available, local focused behavior is used. Group membership is inferred from
+  CLI inventory (no dedicated Orca group-chat plugin API): active-group detection is
+  best-effort based on the group home anchor's live terminal, group chat/work item
+  recency and member activity; explicit picker selection is always stable.
+- **Scanning/loading and compact remote rows**: the Source Control panel shows a
+  distinct scanning/loading state ("Scanning repositories…" with spinner) on initial
+  load and immediately on focus/workspace switch (`workspace.changed`, follow
+  `meta.changed`, visibility and window focus trigger prompt refresh without the 300ms
+  debounce), clearing or dimming stale rows, and only shows the empty-state message after
+  resolution confirms no repositories; load errors render a separate alert state. Remote
+  repo rows stay compact: row-level `Remote helper (SSH)` and host/environment badges are
+  removed (nested repo rows included) while the Scope bar keeps the host label, expanded
+  remote worktrees keep their Remote helper notice/error guidance, and Remote Mapping
+  Settings remains available.
 - **Remote mapped mode**: with an opt-in mapping, Source Control and Git Graph show a
   `Remote helper (SSH)` badge and the remote environment label. Session discovery uses
   typed read-only helper `repo.discover` + `status.batch` RPCs bounded to resolved scope
@@ -138,7 +158,7 @@ npm run build:graph-next  # Vite-build the live Git Graph editor to src/graph-ne
 npm run build             # all three builds
 orca plugin validate .    # validate manifest
 orca plugin check .       # validate + check custom editors/panels
-orca plugin test .        # Node test suite (255 tests / 19 files at time of writing)
+orca plugin test .        # Node test suite (268 tests / 19 files at time of writing)
 ```
 
 `orca plugin types .` regenerates typings in `.orca/types/`. Orca transpiles worker and

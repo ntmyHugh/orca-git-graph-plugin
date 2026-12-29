@@ -101,8 +101,8 @@ function ok<T>(items: T[]): OrcaCliProbeResult<T> {
 function makeProbe(options: {
   localWorktrees?: OrcaWorktreeRow[]
   remoteWorktrees?: OrcaWorktreeRow[]
-  localChats?: Record<string, Array<{ id: string; title: string; lastActivityAt: number }>>
-  remoteChats?: Record<string, Array<{ id: string; title: string; lastActivityAt: number }>>
+  localChats?: Record<string, Array<{ id: string; title: string; lastActivityAt?: number; lastAsked?: string; lastTurnState?: string; closed?: boolean; home?: boolean }>>
+  remoteChats?: Record<string, Array<{ id: string; title: string; lastActivityAt?: number; lastAsked?: string; lastTurnState?: string; closed?: boolean; home?: boolean }>>
   localWork?: Record<string, Array<{ workspace: string | null; sourceTitle: string }>>
   remoteWork?: Record<string, Array<{ workspace: string | null; sourceTitle: string }>>
 }): OrcaCliProbe {
@@ -165,7 +165,7 @@ function makeProbe(options: {
       displayName: 'devTeam'
     }
   ]
-  const asChats = (source: Record<string, Array<{ id: string; title: string; lastActivityAt: number }>>, bot: string) =>
+  const asChats = (source: Record<string, Array<{ id: string; title: string; lastActivityAt?: number; lastAsked?: string; lastTurnState?: string; closed?: boolean; home?: boolean }>>, bot: string) =>
     ok((source[bot] ?? []).map((chat) => ({ ...chat, home: chat.title === 'Home' })))
   const asWork = (source: Record<string, Array<{ workspace: string | null; sourceTitle: string }>>, bot: string) =>
     ok((source[bot] ?? []).map((item, index) => ({ id: `${bot}-work-${index}`, ...item, state: 'completed' })))
@@ -1666,4 +1666,510 @@ test('focused local workspace wins over unrelated bot homes for remote bridge ho
   assert.equal(calls.writeGraph.length, 0)
   assert.equal(host.callsOf('workspace.open').length, 0, 'focused local workspace needs no workspace.open')
   assert.equal(fs.existsSync(path.join(bot2, '.orca-git-graph')), false)
+})
+
+const GROUP_NAME = 'Sample Build Group'
+const GROUP_HOME = '/srv/dev/.orca/bots/group-bot'
+const GROUP_HOME_ID = 'folder:group-home'
+const GROUP_ORCA_ROOT = '/srv/dev/orca/workspaces'
+const GROUP_APP_MASTER = `${BASE}/sample-app`
+const GROUP_APP_T5 = `${GROUP_ORCA_ROOT}/sample-app/t5-release`
+const GROUP_APP_T7 = `${GROUP_ORCA_ROOT}/sample-app/t7-test`
+const GROUP_HELPER_T1 = `${GROUP_ORCA_ROOT}/sample-helper/t1-upgrade`
+const GROUP_OLD_PATH = `${GROUP_ORCA_ROOT}/sample-old/old`
+const MIN = 60 * 1000
+
+function groupRemoteSettings(extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return remoteSettings({
+    tempRemoteHosts: JSON.stringify([
+      mapping({ pathPrefix: '/srv/dev', allowRoots: [PREFIX, GROUP_ORCA_ROOT] })
+    ]),
+    ...extra
+  })
+}
+
+function makeGroupProbe(options: { withCodeWorktrees?: boolean; withMembers?: boolean; active?: boolean } = {}): OrcaCliProbe {
+  const withCodeWorktrees = options.withCodeWorktrees !== false
+  const withMembers = options.withMembers !== false
+  const active = options.active !== false
+  const rows: OrcaWorktreeRow[] = [
+    {
+      worktreeId: GROUP_HOME_ID,
+      path: GROUP_HOME,
+      workspaceKind: 'folder-workspace',
+      repo: 'Bots',
+      displayName: GROUP_NAME,
+      lastActivityAt: active ? NOW - 2 * MIN : NOW - 100 * HOUR,
+      lastOutputAt: active ? NOW - MIN : NOW - 100 * HOUR,
+      hasAttachedPty: active,
+      liveTerminalCount: active ? 1 : 0,
+      status: active ? 'active' : 'inactive'
+    }
+  ]
+  if (withMembers) {
+    rows.push(
+      {
+        worktreeId: 'folder:builder-a-home',
+        path: '/srv/dev/.orca/bots/bot-a',
+        workspaceKind: 'folder-workspace',
+        bot: 'builder-a',
+        botHome: true,
+        displayName: 'builder-a'
+      },
+      {
+        worktreeId: 'folder:builder-b-home',
+        path: '/srv/dev/.orca/bots/bot-b',
+        workspaceKind: 'folder-workspace',
+        bot: 'builder-b',
+        botHome: true,
+        displayName: 'builder-b'
+      },
+      {
+        worktreeId: 'folder:reviewer-home',
+        path: '/srv/dev/.orca/bots/bot-c',
+        workspaceKind: 'folder-workspace',
+        bot: 'reviewer',
+        botHome: true,
+        displayName: 'reviewer'
+      }
+    )
+  }
+  if (withCodeWorktrees) {
+    rows.push(
+      {
+        worktreeId: 'row-app-master',
+        path: GROUP_APP_MASTER,
+        workspaceKind: 'git',
+        repo: 'sample-app',
+        displayName: 'master',
+        branch: 'refs/heads/main',
+        bot: 'reviewer',
+        lineageParentKey: 'folder:reviewer-home',
+        lastActivityAt: NOW - 6 * HOUR,
+        status: active ? 'active' : 'inactive'
+      },
+      {
+        worktreeId: 'row-app-t5',
+        path: GROUP_APP_T5,
+        workspaceKind: 'git',
+        repo: 'sample-app',
+        displayName: 't5-release',
+        branch: 'refs/heads/release',
+        bot: 'builder-a',
+        lineageParentKey: 'folder:builder-a-home',
+        lastActivityAt: NOW - 2 * HOUR
+      },
+      {
+        worktreeId: 'row-app-t7',
+        path: GROUP_APP_T7,
+        workspaceKind: 'git',
+        repo: 'sample-app',
+        displayName: 't7-test',
+        branch: 'refs/heads/test',
+        bot: 'builder-b',
+        lineageParentKey: 'folder:builder-b-home',
+        lastActivityAt: active ? NOW - 30 * MIN : NOW - 20 * HOUR,
+        status: active ? 'working' : 'inactive'
+      },
+      {
+        worktreeId: 'row-helper-t1',
+        path: GROUP_HELPER_T1,
+        workspaceKind: 'git',
+        repo: 'sample-helper',
+        displayName: 't1-upgrade',
+        branch: 'refs/heads/upgrade',
+        bot: 'builder-a',
+        lineageParentKey: 'folder:builder-a-home',
+        lastActivityAt: NOW - 2 * HOUR
+      },
+      {
+        worktreeId: 'row-old',
+        path: GROUP_OLD_PATH,
+        workspaceKind: 'git',
+        repo: 'sample-old',
+        displayName: 'old-branch',
+        branch: 'refs/heads/old',
+        bot: 'builder-a',
+        lineageParentKey: 'folder:builder-a-home',
+        lastActivityAt: NOW - 150 * HOUR
+      }
+    )
+  }
+  return makeProbe({
+    remoteWorktrees: rows,
+    remoteChats: withMembers
+      ? {
+          'builder-a': [
+            { id: 'bot-group-member-a', title: GROUP_NAME, lastActivityAt: NOW - 2 * MIN, lastTurnState: 'open' },
+            { id: 'home-a', title: 'Home', lastActivityAt: NOW - 4 * HOUR }
+          ],
+          'builder-b': [
+            { id: 'bot-group-member-b', title: GROUP_NAME, lastActivityAt: NOW - 3 * MIN, lastTurnState: 'settled' },
+            { id: 'home-b', title: 'Home', lastActivityAt: NOW - 5 * HOUR }
+          ],
+          reviewer: [
+            { id: 'bot-group-member-c', title: GROUP_NAME, lastActivityAt: NOW - 1 * HOUR, lastTurnState: 'settled' },
+            { id: 'home-c', title: 'Home', lastActivityAt: NOW - 6 * HOUR }
+          ]
+        }
+      : {},
+    remoteWork:
+      withMembers && withCodeWorktrees
+        ? {
+            'builder-a': [
+              { workspace: 'sample-app (t5-release)', sourceTitle: GROUP_NAME },
+              { workspace: 'sample-helper (t1-upgrade)', sourceTitle: GROUP_NAME }
+            ],
+            'builder-b': [{ workspace: 'sample-app (t7-test)', sourceTitle: GROUP_NAME }]
+          }
+        : {}
+  })
+}
+
+function makeGroupFixture() {
+  const fixture = makeRemoteFixture()
+  const entry = (
+    repoPath: string,
+    name: string,
+    canonical: string,
+    linked: boolean,
+    scopeRoot: string
+  ): HelperRepoDiscoveryEntry => ({
+    path: repoPath,
+    name,
+    gitDir: `${canonical}/${repoPath.split('/').filter(Boolean).pop()}`,
+    commonGitDir: canonical,
+    canonicalRepoRoot: canonical,
+    isBare: false,
+    isLinkedWorktree: linked,
+    isSubmodule: false,
+    scopeRoot,
+    lastCommitAt: NOW - 50 * HOUR,
+    lastRefCommitAt: NOW - 50 * HOUR,
+    lastActivityAt: NOW - 50 * HOUR
+  })
+  const appCanonical = `${BASE}/sample-app/.git`
+  const helperCanonical = `${BASE}/sample-helper/.git`
+  fixture.oldEntries = [
+    entry(GROUP_APP_MASTER, 'sample-app', appCanonical, false, GROUP_APP_MASTER),
+    entry(GROUP_APP_T5, 'sample-app', appCanonical, true, GROUP_APP_T5),
+    entry(GROUP_APP_T7, 'sample-app', appCanonical, true, GROUP_APP_T7),
+    entry(GROUP_HELPER_T1, 'sample-helper', helperCanonical, false, GROUP_HELPER_T1)
+  ]
+  fixture.statuses = [
+    statusFor(GROUP_APP_MASTER, { branch: 'main', total: 0 }),
+    statusFor(GROUP_APP_T5, { branch: 'release', staged: 1, untracked: 1, total: 2 }),
+    statusFor(GROUP_APP_T7, { branch: 'test', unstaged: 1, total: 1 }),
+    statusFor(GROUP_HELPER_T1, { branch: 'upgrade', total: 0 })
+  ]
+  return fixture
+}
+
+test('active bot group chat overrides stale unrelated local focus and shows only group member repositories', async () => {
+  const localRepo = tmpDir('gitgraph-local-desk-')
+  initRepo(localRepo)
+  const { worker, calls } = await mountSessionWorker({
+    hostResults: {
+      'workspace.list': {
+        workspaces: [
+          {
+            id: 'w-local-desk',
+            kind: 'worktree',
+            name: 'sample-local-repo',
+            projectId: 'p-desk',
+            project: 'sample-local-repo',
+            path: localRepo,
+            branch: 'refs/heads/master',
+            hostId: 'local',
+            status: { state: 'inactive', unread: false, terminalCount: 0, lastActivityAt: NOW - 4 * HOUR }
+          }
+        ],
+        truncated: false
+      },
+      'project.list': {
+        projects: [{ id: 'p-desk', name: 'sample-local-repo', kind: 'git', hostId: 'local', path: localRepo }],
+        truncated: false
+      },
+      'workspace.readContext': {
+        workspaceId: 'w-local-desk',
+        branch: 'refs/heads/master',
+        displayName: 'sample-local-repo',
+        terminals: []
+      }
+    },
+    settings: groupRemoteSettings(),
+    probe: makeProbe({
+      localWorktrees: [
+        {
+          worktreeId: 'local-desk-row',
+          path: localRepo,
+          workspaceKind: 'git',
+          repo: 'sample-local-repo',
+          displayName: 'master',
+          branch: 'refs/heads/master',
+          lastActivityAt: NOW - 4 * HOUR
+        }
+      ],
+      remoteWorktrees: [
+        {
+          worktreeId: GROUP_HOME_ID,
+          path: GROUP_HOME,
+          workspaceKind: 'folder-workspace',
+          repo: 'Bots',
+          displayName: GROUP_NAME,
+          hasAttachedPty: true,
+          liveTerminalCount: 1,
+          status: 'active',
+          lastActivityAt: NOW - 2 * MIN,
+          lastOutputAt: NOW - MIN
+        },
+        {
+          worktreeId: 'folder:builder-a-home',
+          path: '/srv/dev/.orca/bots/bot-a',
+          workspaceKind: 'folder-workspace',
+          bot: 'builder-a',
+          botHome: true,
+          displayName: 'builder-a'
+        },
+        {
+          worktreeId: 'folder:builder-b-home',
+          path: '/srv/dev/.orca/bots/bot-b',
+          workspaceKind: 'folder-workspace',
+          bot: 'builder-b',
+          botHome: true,
+          displayName: 'builder-b'
+        },
+        {
+          worktreeId: 'folder:reviewer-home',
+          path: '/srv/dev/.orca/bots/bot-c',
+          workspaceKind: 'folder-workspace',
+          bot: 'reviewer',
+          botHome: true,
+          displayName: 'reviewer'
+        },
+        {
+          worktreeId: 'row-app-master',
+          path: GROUP_APP_MASTER,
+          workspaceKind: 'git',
+          repo: 'sample-app',
+          displayName: 'master',
+          branch: 'refs/heads/main',
+          bot: 'reviewer',
+          lineageParentKey: 'folder:reviewer-home',
+          lastActivityAt: NOW - 6 * HOUR,
+          status: 'active'
+        },
+        {
+          worktreeId: 'row-app-t5',
+          path: GROUP_APP_T5,
+          workspaceKind: 'git',
+          repo: 'sample-app',
+          displayName: 't5-release',
+          branch: 'refs/heads/release',
+          bot: 'builder-a',
+          lineageParentKey: 'folder:builder-a-home',
+          lastActivityAt: NOW - 2 * HOUR
+        },
+        {
+          worktreeId: 'row-app-t7',
+          path: GROUP_APP_T7,
+          workspaceKind: 'git',
+          repo: 'sample-app',
+          displayName: 't7-test',
+          branch: 'refs/heads/test',
+          bot: 'builder-b',
+          lineageParentKey: 'folder:builder-b-home',
+          lastActivityAt: NOW - 30 * MIN,
+          status: 'working'
+        },
+        {
+          worktreeId: 'row-helper-t1',
+          path: GROUP_HELPER_T1,
+          workspaceKind: 'git',
+          repo: 'sample-helper',
+          displayName: 't1-upgrade',
+          branch: 'refs/heads/upgrade',
+          bot: 'builder-a',
+          lineageParentKey: 'folder:builder-a-home',
+          lastActivityAt: NOW - 2 * HOUR
+        },
+        {
+          worktreeId: 'row-old',
+          path: GROUP_OLD_PATH,
+          workspaceKind: 'git',
+          repo: 'sample-old',
+          displayName: 'old-branch',
+          branch: 'refs/heads/old',
+          bot: 'builder-a',
+          lineageParentKey: 'folder:builder-a-home',
+          lastActivityAt: NOW - 150 * HOUR
+        }
+      ],
+      remoteChats: {
+        'builder-a': [
+          { id: 'bot-group-member-a', title: GROUP_NAME, lastActivityAt: NOW - 2 * MIN, lastTurnState: 'open' },
+          { id: 'home-a', title: 'Home', lastActivityAt: NOW - 4 * HOUR }
+        ],
+        'builder-b': [
+          { id: 'bot-group-member-b', title: GROUP_NAME, lastActivityAt: NOW - 3 * MIN, lastTurnState: 'settled' },
+          { id: 'home-b', title: 'Home', lastActivityAt: NOW - 5 * HOUR }
+        ],
+        reviewer: [
+          { id: 'bot-group-member-c', title: GROUP_NAME, lastActivityAt: NOW - 1 * HOUR, lastTurnState: 'settled' },
+          { id: 'home-c', title: 'Home', lastActivityAt: NOW - 6 * HOUR }
+        ]
+      },
+      remoteWork: {
+        'builder-a': [
+          { workspace: 'sample-app (t5-release)', sourceTitle: GROUP_NAME },
+          { workspace: 'sample-helper (t1-upgrade)', sourceTitle: GROUP_NAME }
+        ],
+        'builder-b': [{ workspace: 'sample-app (t7-test)', sourceTitle: GROUP_NAME }]
+      }
+    }),
+    fixture: makeGroupFixture()
+  })
+  const meta = await worker.request('meta.workspaces')
+  assert.equal(meta.scope, 'session')
+  assert.match(meta.scopeLabel ?? '', /群聊 · Sample Build Group/)
+  assert.match(meta.scopeLabel ?? '', /remote-server/)
+  assert.deepEqual(meta.repos.map((repo) => repo.name).sort(), ['sample-app', 'sample-helper'])
+  assert.equal(meta.repos.some((repo) => repo.name === 'sample-local-repo'), false, 'unrelated local repo is not used')
+  assert.equal(meta.repos.some((repo) => /bots/i.test(repo.name)), false, 'group/bot home is never a repo')
+  const appRepo = meta.repos.find((repo) => repo.name === 'sample-app')!
+  assert.equal(appRepo.totalChanges, 3)
+  assert.deepEqual(
+    appRepo.worktrees.map((wt) => wt.path).sort(),
+    [GROUP_APP_MASTER, GROUP_APP_T5, GROUP_APP_T7].sort()
+  )
+  assert.equal(appRepo.worktrees.every((wt) => wt.workspaceKnown === true), true)
+  assert.ok(appRepo.worktrees.some((wt) => wt.id === 'row-app-t5'))
+  assert.ok(appRepo.worktrees.some((wt) => wt.id === 'row-app-t7'))
+  assert.equal(meta.otherDirtyRepos?.length ?? 0, 0)
+  assert.equal(meta.otherRecentRepos?.length ?? 0, 0)
+  const groupChoice = (meta.sessionChoices ?? []).find((choice) => choice.kind === 'group-chat')
+  assert.ok(groupChoice)
+  assert.equal(groupChoice?.label, `remote-server · 群聊 · ${GROUP_NAME}`)
+  assert.deepEqual(groupChoice?.groupMembers, ['builder-a', 'builder-b', 'reviewer'])
+  assert.equal(
+    (meta.sessionChoices ?? []).some((choice) => choice.kind === 'bot-chat' && choice.chatTitle === GROUP_NAME),
+    false
+  )
+  assert.equal(calls.discovery.length, 1)
+  const roots = (calls.discovery[0].roots ?? []).slice().sort()
+  assert.deepEqual(roots, [GROUP_APP_MASTER, GROUP_APP_T5, GROUP_APP_T7, GROUP_HELPER_T1].sort())
+  assert.equal(roots.includes(GROUP_HOME), false)
+  assert.equal(roots.some((root) => root.includes('/.orca/bots/')), false)
+  assert.equal(roots.includes(GROUP_OLD_PATH), false)
+  assert.equal(
+    roots.some((root) => root.includes(localRepo.replace(/\\/g, '/'))),
+    false,
+    'local sample-local-repo is never scanned for the group'
+  )
+})
+
+test('focused group home and explicit group picker selection resolve group repositories; empty group gives explicit hint', async () => {
+  const fixture = makeGroupFixture()
+  const { worker, calls } = await mountSessionWorker({
+    hostResults: {
+      'workspace.list': { workspaces: [], truncated: false },
+      'project.list': { projects: [], truncated: false },
+      'workspace.readContext': {
+        workspaceId: GROUP_HOME_ID,
+        branch: '',
+        displayName: GROUP_NAME,
+        terminals: []
+      }
+    },
+    settings: groupRemoteSettings(),
+    probe: makeGroupProbe(),
+    fixture
+  })
+  const focused = await worker.request('meta.workspaces')
+  assert.match(focused.scopeLabel ?? '', /群聊 · Sample Build Group/)
+  assert.deepEqual(focused.repos.map((repo) => repo.name).sort(), ['sample-app', 'sample-helper'])
+  assert.equal(focused.focusedWorkspaceId, GROUP_HOME_ID)
+  assert.ok(focused.repos.every((repo) => repo.worktrees.every((wt) => wt.id !== GROUP_HOME_ID)))
+
+  const selected = await worker.request('meta.workspaces', {
+    sessionKey: `group:${HOST_KEY}:${encodeURIComponent(GROUP_NAME)}`
+  })
+  assert.equal(selected.selectedSessionKey, `group:${HOST_KEY}:${encodeURIComponent(GROUP_NAME)}`)
+  assert.match(selected.scopeLabel ?? '', /群聊 · Sample Build Group/)
+  assert.deepEqual(selected.repos.map((repo) => repo.name).sort(), ['sample-app', 'sample-helper'])
+
+  // Group with members but no member code worktrees: explicit empty group result + hint, never unrelated local fallback.
+  const emptyFixture = makeGroupFixture()
+  emptyFixture.oldEntries = []
+  emptyFixture.statuses = []
+  const { worker: emptyWorker, calls: emptyCalls } = await mountSessionWorker({
+    hostResults: {
+      'workspace.list': { workspaces: [], truncated: false },
+      'project.list': { projects: [], truncated: false },
+      'workspace.readContext': {
+        workspaceId: GROUP_HOME_ID,
+        branch: '',
+        displayName: GROUP_NAME,
+        terminals: []
+      }
+    },
+    settings: groupRemoteSettings(),
+    probe: makeGroupProbe({ withCodeWorktrees: false }),
+    fixture: emptyFixture
+  })
+  const empty = await emptyWorker.request('meta.workspaces')
+  assert.equal(empty.repos.length, 0)
+  assert.match(empty.scopeLabel ?? '', /群聊 · Sample Build Group/)
+  assert.match(empty.sessionHint ?? '', /群聊.*Sample Build Group.*暂无关联代码工作区/)
+  assert.equal(emptyCalls.discovery.length, 0)
+  assert.equal(emptyCalls.createClient, 0)
+  void calls
+})
+
+test('group chat focus respects a newer focused local workspace and keeps inactive group history selectable', async () => {
+  const localRepo = tmpDir('gitgraph-local-desk-')
+  initRepo(localRepo)
+  const { worker, calls } = await mountSessionWorker({
+    hostResults: {
+      'workspace.list': {
+        workspaces: [
+          {
+            id: 'w-local-desk',
+            kind: 'worktree',
+            name: 'sample-local-repo',
+            projectId: 'p-desk',
+            project: 'sample-local-repo',
+            path: localRepo,
+            branch: 'refs/heads/master',
+            hostId: 'local',
+            status: { state: 'inactive', unread: false, terminalCount: 0, lastActivityAt: NOW }
+          }
+        ],
+        truncated: false
+      },
+      'project.list': {
+        projects: [{ id: 'p-desk', name: 'sample-local-repo', kind: 'git', hostId: 'local', path: localRepo }],
+        truncated: false
+      },
+      'workspace.readContext': {
+        workspaceId: 'w-local-desk',
+        branch: 'refs/heads/master',
+        displayName: 'sample-local-repo',
+        terminals: []
+      }
+    },
+    settings: groupRemoteSettings(),
+    probe: makeGroupProbe({ active: false }),
+    fixture: makeGroupFixture()
+  })
+  const local = await worker.request('meta.workspaces')
+  assert.equal(/群聊/.test(local.scopeLabel ?? ''), false, 'newer focused local workspace stays focused')
+  assert.deepEqual(local.repos.map((repo) => repo.name), ['sample-local-repo'])
+  assert.equal(calls.discovery.length, 0)
+
+  const selected = await worker.request('meta.workspaces', {
+    sessionKey: `group:${HOST_KEY}:${encodeURIComponent(GROUP_NAME)}`
+  })
+  assert.match(selected.scopeLabel ?? '', /群聊 · Sample Build Group/)
+  assert.deepEqual(selected.repos.map((repo) => repo.name).sort(), ['sample-app', 'sample-helper'])
 })

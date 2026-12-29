@@ -63,6 +63,9 @@
   let persistedScopeRoot = ''
   let toast = null
   let toastTimer = null
+  let scanning = true
+  let scanError = ''
+  let hasLoadedOnce = false
 
   const rootEl = document.getElementById('root')
   const statusMain = document.getElementById('status-main')
@@ -314,6 +317,22 @@
   function build() {
     rootEl.textContent = ''
     updateCollapseAllButton()
+    if (scanning && !repos.length) {
+      const loading = el('div', 'empty scanning-state')
+      loading.setAttribute('role', 'status')
+      loading.setAttribute('aria-live', 'polite')
+      loading.appendChild(el('span', 'scanning-text', 'Scanning repositories…'))
+      rootEl.appendChild(loading)
+      renderStatus()
+      return
+    }
+    if (scanError && !repos.length) {
+      const failed = el('div', 'empty error-state scan-error', 'Error loading repositories: ' + scanError)
+      failed.setAttribute('role', 'alert')
+      rootEl.appendChild(failed)
+      renderStatus()
+      return
+    }
     if (remoteNotice) {
       rootEl.appendChild(el('div', 'empty remote-notice', remoteNotice))
       renderStatus()
@@ -419,16 +438,6 @@
     }
     if (repo.branchSummary) {
       header.appendChild(el('span', 'repo-branch', repo.branchSummary))
-    }
-    if (repo.hostId && repo.hostId !== 'local') {
-      const remoteBadge = el('span', 'host-badge remote-helper-badge', 'Remote helper (SSH)')
-      remoteBadge.title = 'Remote helper over SSH — ' + String(repo.hostId) + ' (' + hostLabel(repo.hostId) + ')'
-      header.appendChild(remoteBadge)
-      const hostText = repo.hostLabel || hostLabel(repo.hostId)
-      if (hostText) {
-        const hostBadge = el('span', 'host-badge repo-host-label', String(hostText))
-        header.appendChild(hostBadge)
-      }
     }
     const repoGraphBtn = iconButton('tb-btn repo-graph-btn', 'View Git Graph (repo)', ICON.graph, (event) => {
       event.stopPropagation()
@@ -2145,13 +2154,35 @@
   let refreshInFlight = null
   let refreshQueuedFollow = false
   let refreshQueuedForce = false
+  let scanEpoch = 0
+
+  function clearRowsForScan() {
+    repos = []
+    otherDirtyRepos = []
+    otherRecentRepos = []
+    remoteNotice = ''
+    scopeMode = 'none'
+    scCache.clear()
+  }
+
+  function beginScan(followNow) {
+    const epoch = ++scanEpoch
+    scanning = true
+    scanError = ''
+    if (followNow && hasLoadedOnce) clearRowsForScan()
+    build()
+    return epoch
+  }
+
   function refresh(follow, force) {
+    const followNow = Boolean(follow)
     if (refreshInFlight) {
-      refreshQueuedFollow = refreshQueuedFollow || Boolean(follow)
+      refreshQueuedFollow = refreshQueuedFollow || followNow
       refreshQueuedForce = refreshQueuedForce || Boolean(force)
+      if (followNow) beginScan(followNow)
       return refreshInFlight
     }
-    const followNow = Boolean(follow)
+    const epoch = beginScan(followNow)
     const run = (async () => {
       try {
         const request = {}
@@ -2166,6 +2197,7 @@
             : await orca.plugin.request('meta.workspaces', {}, {
                 timeoutMs: REMOTE_NETWORK_REQUEST_TIMEOUT_MS
               })
+        if (epoch !== scanEpoch) return
         repos = result.repos || []
         otherDirtyRepos = Array.isArray(result.otherDirtyRepos) ? result.otherDirtyRepos : []
         otherRecentRepos = Array.isArray(result.otherRecentRepos) ? result.otherRecentRepos : []
@@ -2212,6 +2244,10 @@
           if (found && found.wt.remoteDiscovered !== false) toLoad.push(loadSc(found.wt, true))
         }
         if (toLoad.length > 0) await Promise.all(toLoad)
+        if (epoch !== scanEpoch) return
+        hasLoadedOnce = true
+        scanning = false
+        scanError = ''
         build()
         if (followNow && focusedId) {
           const target = [...rootEl.querySelectorAll('[data-wt-id]')].find(
@@ -2220,7 +2256,13 @@
           if (target && target.scrollIntoView) target.scrollIntoView({ block: 'nearest' })
         }
       } catch (error) {
-        setStatus('Error: ' + (error && error.message ? error.message : String(error)))
+        if (epoch !== scanEpoch) return
+        const message = error && error.message ? error.message : String(error)
+        hasLoadedOnce = true
+        scanning = false
+        scanError = message
+        setStatus('Error: ' + message)
+        build()
       }
     })()
     refreshInFlight = run
@@ -2239,7 +2281,6 @@
     })
     return run
   }
-
   document.getElementById('collapse-all').addEventListener('click', () => toggleCollapseAll())
   const remoteSettingsBtn = document.getElementById('remote-settings')
   if (remoteSettingsBtn) {
@@ -2272,6 +2313,18 @@
       void refresh(false)
     }, 300)
   })
+  function handleFocusOrVisibilityLegacy() {
+    if (document.hidden || document.visibilityState === 'hidden') return
+    void refresh(true)
+  }
+  try {
+    const workspaceSubscription = orca.on('workspace.changed', () => void refresh(true))
+    void workspaceSubscription
+  } catch {
+    /* workspace event subscription is best effort */
+  }
+  window.addEventListener('focus', handleFocusOrVisibilityLegacy)
+  document.addEventListener('visibilitychange', handleFocusOrVisibilityLegacy)
 
   async function loadPersistedUi() {
     try {

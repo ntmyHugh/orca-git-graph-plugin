@@ -2092,12 +2092,16 @@ test('Source Control remote mapped mode shows Remote helper (SSH), routes writes
   const mock = createFrameMock({ handlers })
   const { window, document } = loadFrame('panel.html', mock)
   await waitFor(
-    () => fileRowByName(document, 'README.md', REMOTE_FRAME_WS) && document.querySelector('.remote-helper-badge'),
+    () =>
+      fileRowByName(document, 'README.md', REMOTE_FRAME_WS) &&
+      document.querySelector('.repo-row .repo-name') &&
+      document.querySelector('.remote-helper-notice'),
     'remote panel loaded'
   )
-  const badge = document.querySelector('.remote-helper-badge') as HTMLElement
-  assert.equal(badge.textContent, 'Remote helper (SSH)')
-  assert.match(badge.title, /Remote helper over SSH/)
+  assert.equal(document.querySelector('.remote-helper-badge'), null, 'repo rows no longer carry the Remote helper (SSH) badge')
+  assert.equal(document.querySelector('.repo-host-label'), null, 'repo rows no longer carry the host/environment badge')
+  assert.equal(document.querySelector('.repo-row .repo-header .host-badge'), null)
+  assert.equal(document.querySelector('.repo-row .repo-name')?.textContent, 'sample-repo')
   const notice = document.querySelector('.remote-helper-notice') as HTMLElement
   assert.match(notice?.textContent ?? '', /Remote helper \(SSH\)/)
   assert.match(notice?.textContent ?? '', /git writes run on the remote host/)
@@ -2653,9 +2657,14 @@ test('Source Control session scope UI shows scope label, host badge, counts, oth
   assert.equal(document.querySelector('.scope-hint')?.textContent, 'hint from worker')
   const headers = Array.from(document.querySelectorAll('.repo-row .repo-name')).map((n) => n.textContent)
   assert.deepEqual(headers, ['sample-repo', 'ui-manager'])
-  // Remote badge text stays exactly Remote helper (SSH); host label is a separate badge.
-  assert.equal(document.querySelector('.remote-helper-badge')?.textContent, 'Remote helper (SSH)')
-  assert.equal(document.querySelector('.repo-host-label')?.textContent, 'remote-server')
+  // Row-level Remote helper/host badges are intentionally hidden; the Scope bar and
+  // worktree Remote helper notice/guidance remain the remote indicators.
+  assert.equal(document.querySelector('.remote-helper-badge'), null)
+  assert.equal(document.querySelector('.repo-host-label'), null)
+  assert.equal(document.querySelector('.repo-row .repo-header .host-badge'), null)
+  assert.equal(document.querySelectorAll('.repo-row .repo-changes').length, 2)
+  assert.equal(document.querySelectorAll('.repo-row .repo-branch').length, 2)
+  assert.equal(document.querySelectorAll('.repo-row .actions .repo-graph-btn').length, 2)
   assert.equal(document.querySelector('.repo-changes')?.textContent, '993 changes')
   assert.equal(document.querySelector('.repo-branch')?.textContent, 'develop')
   assert.equal(

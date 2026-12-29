@@ -1577,13 +1577,6 @@
       provider.appendChild(el('span', 'repo-changes', `${repo.totalChanges} changes`))
     }
     if (repo.branchSummary) provider.appendChild(el('span', 'repo-branch', repo.branchSummary))
-    if (repo.hostId && repo.hostId !== 'local') {
-      const remoteBadge = el('span', 'host-badge remote-helper-badge', 'Remote helper (SSH)')
-      remoteBadge.title = 'Remote helper over SSH — ' + String(repo.hostId) + ' (' + runtime.hostLabel(repo.hostId) + ')'
-      provider.appendChild(remoteBadge)
-      const hostText = repo.hostLabel || runtime.hostLabel(repo.hostId)
-      if (hostText) provider.appendChild(el('span', 'host-badge repo-host-label', String(hostText)))
-    }
     const actions = el('div', 'actions')
     const toolbar = new P.Toolbar(actions, {
       orientation: 'horizontal',
@@ -2617,20 +2610,53 @@
     } else {
       bannersSlot.textContent = ''
     }
+    const hasRows = state.repos.length > 0
+    rootEl.classList.toggle('is-scanning', state.scanning === true && hasRows)
+    const showEmptyState = (className, text, role, scanState) => {
+      listHost.hidden = true
+      emptySlot.hidden = false
+      emptySlot.textContent = ''
+      emptySlot.dataset.state = scanState
+      const node = el('div', 'empty ' + className)
+      if (role) node.setAttribute('role', role)
+      if (className.includes('scanning-state')) {
+        node.setAttribute('aria-live', 'polite')
+        const spinner = el('span', 'codicon codicon-loading codicon-modifier-spin scanning-spinner')
+        spinner.setAttribute('aria-hidden', 'true')
+        node.appendChild(spinner)
+        node.appendChild(el('span', 'scanning-text', text))
+      } else {
+        node.textContent = text
+      }
+      emptySlot.appendChild(node)
+      currentRows = []
+      rowIndexByWt = new Map()
+      if (vlist) vlist.setItems([], () => 22)
+    }
+    if (state.scanning && !hasRows) {
+      showEmptyState('scanning-state', 'Scanning repositories…', 'status', 'scanning')
+      return
+    }
+    if (state.scanError && !hasRows) {
+      showEmptyState('error-state scan-error', 'Error loading repositories: ' + state.scanError, 'alert', 'error')
+      return
+    }
     if (state.remoteNotice) {
       listHost.hidden = true
       emptySlot.hidden = false
       emptySlot.textContent = ''
+      emptySlot.dataset.state = 'notice'
       emptySlot.appendChild(el('div', 'empty remote-notice', state.remoteNotice))
       currentRows = []
       rowIndexByWt = new Map()
       if (vlist) vlist.setItems([], () => 22)
       return
     }
-    if (!state.repos.length) {
+    if (!hasRows) {
       listHost.hidden = true
       emptySlot.hidden = false
       emptySlot.textContent = ''
+      emptySlot.dataset.state = 'empty'
       const text =
         state.scopeMode === 'session'
           ? '当前会话尚无未提交修改'
@@ -2643,8 +2669,24 @@
       if (vlist) vlist.setItems([], () => 22)
       return
     }
+    if (bannersSlot) {
+      if (state.scanning) {
+        const banner = el('div', 'scanning-banner')
+        banner.setAttribute('role', 'status')
+        const spinner = el('span', 'codicon codicon-loading codicon-modifier-spin scanning-spinner')
+        spinner.setAttribute('aria-hidden', 'true')
+        banner.appendChild(spinner)
+        banner.appendChild(el('span', 'scanning-text', 'Scanning repositories…'))
+        bannersSlot.appendChild(banner)
+      } else if (state.scanError) {
+        const banner = el('div', 'scan-error-banner', 'Error loading repositories: ' + state.scanError)
+        banner.setAttribute('role', 'alert')
+        bannersSlot.appendChild(banner)
+      }
+    }
     emptySlot.hidden = true
     emptySlot.textContent = ''
+    delete emptySlot.dataset.state
     listHost.hidden = false
     const rows = buildRows()
     currentRows = rows

@@ -597,3 +597,393 @@ test('session scope settings parse defaults, numeric clamps and extra roots', ()
   assert.equal(bad.windowHours, DEFAULT_SESSION_WINDOW_HOURS)
   assert.equal(bad.errors.length, 2)
 })
+
+const GROUP_NAME = 'Sample Build Group'
+const GROUP_HOME = '/srv/dev/.orca/bots/group-bot'
+const GROUP_HOME_ID = 'folder:group-home'
+const GROUP_MAPPING: SessionMappingInfo = {
+  ...MAPPING,
+  hostLabel: 'remote-server',
+  pathPrefix: '/srv/dev',
+  allowRoots: ['/srv/dev/workspace', '/srv/dev/orca/workspaces']
+}
+const GROUP_APP_MASTER = `${BASE_WORKSPACE}/sample-app`
+const GROUP_APP_T5 = '/srv/dev/orca/workspaces/sample-app/t5-release'
+const GROUP_APP_T7 = '/srv/dev/orca/workspaces/sample-app/t7-test'
+const GROUP_HELPER_T1 = '/srv/dev/orca/workspaces/sample-helper/t1-upgrade'
+const GROUP_OLD_PATH = '/srv/dev/orca/workspaces/sample-old/old'
+
+function groupInventory(options: {
+  active?: boolean
+  withCodeWorktrees?: boolean
+  withMembers?: boolean
+} = {}): SessionInventoryHost {
+  const active = options.active !== false
+  const withCodeWorktrees = options.withCodeWorktrees !== false
+  const withMembers = options.withMembers !== false
+  const worktrees: SessionInventoryHost['worktrees'] = [
+    {
+      hostKey: 'host-key-1',
+      worktreeId: GROUP_HOME_ID,
+      path: GROUP_HOME,
+      workspaceKind: 'folder-workspace',
+      repo: 'Bots',
+      displayName: GROUP_NAME,
+      lastActivityAt: active ? NOW - 2 * 60 * 1000 : NOW - 100 * HOUR,
+      lastOutputAt: active ? NOW - 60 * 1000 : NOW - 100 * HOUR,
+      hasAttachedPty: active,
+      liveTerminalCount: active ? 1 : 0,
+      status: active ? 'active' : 'inactive'
+    }
+  ]
+  if (withMembers) {
+    worktrees.push(
+      {
+        hostKey: 'host-key-1',
+        worktreeId: 'folder:builder-a-home',
+        path: '/srv/dev/.orca/bots/bot-a',
+        workspaceKind: 'folder-workspace',
+        bot: 'builder-a',
+        botHome: true,
+        displayName: 'builder-a',
+        lastActivityAt: NOW - 3 * HOUR
+      },
+      {
+        hostKey: 'host-key-1',
+        worktreeId: 'folder:builder-b-home',
+        path: '/srv/dev/.orca/bots/bot-b',
+        workspaceKind: 'folder-workspace',
+        bot: 'builder-b',
+        botHome: true,
+        displayName: 'builder-b',
+        lastActivityAt: NOW - 3 * HOUR
+      },
+      {
+        hostKey: 'host-key-1',
+        worktreeId: 'folder:reviewer-home',
+        path: '/srv/dev/.orca/bots/bot-c',
+        workspaceKind: 'folder-workspace',
+        bot: 'reviewer',
+        botHome: true,
+        displayName: 'reviewer',
+        lastActivityAt: NOW - 3 * HOUR
+      }
+    )
+  }
+  if (withCodeWorktrees) {
+    worktrees.push(
+      {
+        hostKey: 'host-key-1',
+        worktreeId: 'row-app-master',
+        path: GROUP_APP_MASTER,
+        workspaceKind: 'git',
+        repo: 'sample-app',
+        displayName: 'master',
+        branch: 'refs/heads/main',
+        bot: 'reviewer',
+        lineageParentKey: 'folder:reviewer-home',
+        lastActivityAt: NOW - 6 * HOUR,
+        status: active ? 'active' : 'inactive'
+      },
+      {
+        hostKey: 'host-key-1',
+        worktreeId: 'row-app-t5',
+        path: GROUP_APP_T5,
+        workspaceKind: 'git',
+        repo: 'sample-app',
+        displayName: 't5-release',
+        branch: 'refs/heads/release',
+        bot: 'builder-a',
+        lineageParentKey: 'folder:builder-a-home',
+        lastActivityAt: NOW - 2 * HOUR
+      },
+      {
+        hostKey: 'host-key-1',
+        worktreeId: 'row-app-t7',
+        path: GROUP_APP_T7,
+        workspaceKind: 'git',
+        repo: 'sample-app',
+        displayName: 't7-test',
+        branch: 'refs/heads/test',
+        bot: 'builder-b',
+        lineageParentKey: 'folder:builder-b-home',
+        lastActivityAt: active ? NOW - 30 * 60 * 1000 : NOW - 20 * HOUR,
+        status: active ? 'working' : 'inactive'
+      },
+      {
+        hostKey: 'host-key-1',
+        worktreeId: 'row-helper-t1',
+        path: GROUP_HELPER_T1,
+        workspaceKind: 'git',
+        repo: 'sample-helper',
+        displayName: 't1-upgrade',
+        branch: 'refs/heads/upgrade',
+        bot: 'builder-a',
+        lineageParentKey: 'folder:builder-a-home',
+        lastActivityAt: NOW - 2 * HOUR
+      },
+      {
+        hostKey: 'host-key-1',
+        worktreeId: 'row-old',
+        path: GROUP_OLD_PATH,
+        workspaceKind: 'git',
+        repo: 'sample-old',
+        displayName: 'old-branch',
+        branch: 'refs/heads/old',
+        bot: 'builder-a',
+        lineageParentKey: 'folder:builder-a-home',
+        lastActivityAt: NOW - 150 * HOUR
+      }
+    )
+  }
+  return {
+    hostKey: 'host-key-1',
+    hostId: 'runtime:env-1',
+    hostLabel: 'remote-server',
+    environmentId: 'env-1',
+    worktrees,
+    chatsByBot: withMembers
+      ? {
+          'builder-a': [
+            {
+              id: 'bot-group-member-a',
+              title: GROUP_NAME,
+              lastActivityAt: active ? NOW - 2 * 60 * 1000 : NOW - 100 * HOUR,
+              lastTurnState: active ? 'open' : 'settled'
+            },
+            { id: 'chat-home-a', title: 'Home', lastActivityAt: NOW - 4 * HOUR, home: true }
+          ],
+          'builder-b': [
+            {
+              id: 'bot-group-member-b',
+              title: GROUP_NAME,
+              lastActivityAt: active ? NOW - 3 * 60 * 1000 : NOW - 100 * HOUR,
+              lastTurnState: active ? 'settled' : 'settled'
+            },
+            { id: 'chat-home-b', title: 'Home', lastActivityAt: NOW - 5 * HOUR, home: true }
+          ],
+          reviewer: [
+            {
+              id: 'bot-group-member-c',
+              title: GROUP_NAME,
+              lastActivityAt: active ? NOW - 1 * HOUR : NOW - 100 * HOUR,
+              lastTurnState: 'settled'
+            },
+            { id: 'chat-home-c', title: 'Home', lastActivityAt: NOW - 6 * HOUR, home: true }
+          ]
+        }
+      : {},
+    workItemsByBot: withMembers && withCodeWorktrees
+      ? {
+          'builder-a': [
+            {
+              id: 'work-t5',
+              workspace: 'sample-app (t5-release)',
+              sourceTitle: GROUP_NAME,
+              state: 'completed',
+              startedAt: active ? NOW - 2 * HOUR : NOW - 100 * HOUR
+            },
+            {
+              id: 'work-t1',
+              workspace: 'sample-helper (t1-upgrade)',
+              sourceTitle: GROUP_NAME,
+              state: 'completed',
+              startedAt: active ? NOW - 2 * HOUR : NOW - 100 * HOUR
+            },
+            {
+              id: 'work-other',
+              workspace: 'sample-old (old-branch)',
+              sourceTitle: 'Unrelated chat',
+              state: 'completed',
+              startedAt: NOW - 150 * HOUR
+            }
+          ],
+          'builder-b': [
+            {
+              id: 'work-t7',
+              workspace: 'sample-app (t7-test)',
+              sourceTitle: GROUP_NAME,
+              state: active ? 'working' : 'completed',
+              startedAt: active ? NOW - 30 * 60 * 1000 : NOW - 100 * HOUR
+            }
+          ]
+        }
+      : {},
+    agents: withMembers
+      ? [
+          {
+            orcaSessionId: 'bot-group-member-a',
+            state: active ? 'working' : 'done',
+            worktreeId: 'folder:builder-a-home',
+            workspace: 'builder-a',
+            title: GROUP_NAME,
+            updatedAt: active ? NOW - 60 * 1000 : NOW - 100 * HOUR
+          }
+        ]
+      : []
+  }
+}
+
+test('bot group chat becomes one clear group scope choice using member worktrees/work items, excluding bot/group homes and stale member rows', () => {
+  const choices = buildSessionChoices([groupInventory()], [], [GROUP_MAPPING], { now: NOW })
+  const groups = choices.filter((choice) => choice.kind === 'group-chat')
+  assert.equal(groups.length, 1)
+  const group = groups[0]
+  assert.equal(group.label, `remote-server · 群聊 · ${GROUP_NAME}`)
+  assert.equal(group.groupName, GROUP_NAME)
+  assert.deepEqual(group.groupMembers, ['builder-a', 'builder-b', 'reviewer'])
+  assert.equal(group.groupHomePath, GROUP_HOME)
+  assert.equal(group.groupHomeWorktreeId, GROUP_HOME_ID)
+  assert.equal(group.groupActive, true)
+  assert.equal(group.running, true)
+  const paths = group.activeWorktrees.slice().sort()
+  assert.deepEqual(
+    paths,
+    [GROUP_APP_MASTER, GROUP_APP_T5, GROUP_APP_T7, GROUP_HELPER_T1].sort(),
+    'only member worktrees and group work-item rows are in scope'
+  )
+  assert.equal(paths.includes(GROUP_HOME), false, 'group home is never a repo/scope root')
+  assert.equal(paths.some((path) => isBotHomePath(path)), false, 'bot homes never scope roots')
+  assert.equal(paths.includes(GROUP_OLD_PATH), false, 'stale member worktree outside group tasks is excluded')
+  assert.equal(
+    choices.some((choice) => choice.kind === 'bot-chat' && choice.chatTitle === GROUP_NAME),
+    false,
+    'group member chats are not duplicated as individual bot choices'
+  )
+  assert.ok(choices.some((choice) => choice.kind === 'bot-chat' && choice.botName === 'builder-a' && choice.chatTitle === null), 'member regular home chat remains available')
+})
+
+test('focused group home id resolves to the group choice, not the anchor or an unrelated local repo', () => {
+  const resolved = resolveSession({
+    now: NOW,
+    focusedWorkspaceId: GROUP_HOME_ID,
+    localWorkspaceRows: [],
+    mappings: [GROUP_MAPPING],
+    inventories: [groupInventory()]
+  })
+  assert.equal(resolved.source, 'readContext')
+  assert.equal(resolved.hostKey, 'host-key-1')
+  assert.equal(resolved.hostLabel, 'remote-server')
+  assert.equal(resolved.groupName, GROUP_NAME)
+  assert.equal(resolved.key, `group:host-key-1:${encodeURIComponent(GROUP_NAME)}`)
+  assert.deepEqual(resolved.groupMembers, ['builder-a', 'builder-b', 'reviewer'])
+  assert.equal(resolved.scopeRoots.includes(GROUP_HOME), false)
+  assert.equal(resolved.activeWorktrees.slice().sort().includes(GROUP_APP_T7), true)
+  assert.equal(resolved.activeWorktrees.includes(GROUP_OLD_PATH), false)
+  assert.equal(resolved.hint, null)
+})
+
+test('active group chat overrides a stale unrelated focused local repo, but a newer focused local repo wins', () => {
+  const staleLocal = {
+    id: 'w-desk',
+    kind: 'worktree',
+    path: 'D:/code/tools/sample-local-repo',
+    name: 'sample-local-repo',
+    hostId: null,
+    lastActivityAt: NOW - 4 * HOUR
+  }
+  const overridden = resolveSession({
+    now: NOW,
+    focusedWorkspaceId: 'w-desk',
+    localWorkspaceRows: [staleLocal],
+    mappings: [GROUP_MAPPING],
+    inventories: [groupInventory()]
+  })
+  assert.equal(overridden.groupName, GROUP_NAME)
+  assert.equal(overridden.hostKey, 'host-key-1')
+  assert.equal(overridden.source, 'recent-active')
+  assert.equal(overridden.baseWorkspaces.includes('D:/code/tools/sample-local-repo'), false)
+  assert.deepEqual(
+    overridden.scopeRoots.slice().sort(),
+    [GROUP_APP_MASTER, GROUP_APP_T5, GROUP_APP_T7, GROUP_HELPER_T1].sort()
+  )
+
+  const freshLocal = { ...staleLocal, lastActivityAt: NOW }
+  const focused = resolveSession({
+    now: NOW,
+    focusedWorkspaceId: 'w-desk',
+    localWorkspaceRows: [freshLocal],
+    mappings: [GROUP_MAPPING],
+    inventories: [groupInventory()]
+  })
+  assert.equal(focused.groupName, undefined)
+  assert.equal(focused.hostKey, 'local')
+  assert.deepEqual(focused.baseWorkspaces, ['D:/code/tools/sample-local-repo'])
+
+  const selected = resolveSession({
+    now: NOW,
+    focusedWorkspaceId: 'w-desk',
+    selectedKey: `group:host-key-1:${encodeURIComponent(GROUP_NAME)}`,
+    localWorkspaceRows: [freshLocal],
+    mappings: [GROUP_MAPPING],
+    inventories: [groupInventory()]
+  })
+  assert.equal(selected.source, 'selected')
+  assert.equal(selected.groupName, GROUP_NAME)
+  assert.equal(selected.baseWorkspaces.includes('D:/code/tools/sample-local-repo'), false)
+})
+
+test('stale/unknown focus prefers the active group; ambiguous member-only group yields an explicit empty group scope', () => {
+  const stale = resolveSession({
+    now: NOW,
+    focusedWorkspaceId: 'folder:stale-group-home',
+    localWorkspaceRows: [],
+    mappings: [GROUP_MAPPING],
+    inventories: [groupInventory()]
+  })
+  assert.equal(stale.groupName, GROUP_NAME)
+  assert.equal(stale.source, 'recent-active')
+
+  const noWorktrees = groupInventory({ withCodeWorktrees: false })
+  const choices = buildSessionChoices([noWorktrees], [], [GROUP_MAPPING], { now: NOW })
+  const group = choices.find((choice) => choice.kind === 'group-chat')
+  assert.ok(group)
+  assert.deepEqual(group.activeWorktrees, [])
+  assert.deepEqual(group.groupMembers, ['builder-a', 'builder-b', 'reviewer'])
+  assert.equal(group.groupActive, true)
+  const resolved = resolveSession({
+    now: NOW,
+    focusedWorkspaceId: GROUP_HOME_ID,
+    localWorkspaceRows: [{ id: 'w-desk', kind: 'worktree', path: 'D:/code/tools/sample-local-repo', lastActivityAt: NOW - HOUR }],
+    mappings: [GROUP_MAPPING],
+    inventories: [noWorktrees]
+  })
+  assert.equal(resolved.groupName, GROUP_NAME)
+  assert.deepEqual(resolved.scopeRoots, [])
+  assert.equal(resolved.activeWorktrees.includes('D:/code/tools/sample-local-repo'), false)
+})
+
+test('inactive group with old activity preserves a focused local workspace unless explicitly selected', () => {
+  const inactive = groupInventory({ active: false })
+  const local = {
+    id: 'w-desk',
+    kind: 'worktree',
+    path: 'D:/code/tools/sample-local-repo',
+    lastActivityAt: NOW - HOUR
+  }
+  const focused = resolveSession({
+    now: NOW,
+    focusedWorkspaceId: 'w-desk',
+    localWorkspaceRows: [local],
+    mappings: [GROUP_MAPPING],
+    inventories: [inactive]
+  })
+  assert.equal(focused.groupName, undefined)
+  assert.equal(focused.hostKey, 'local')
+  assert.deepEqual(focused.baseWorkspaces, ['D:/code/tools/sample-local-repo'])
+  const selected = resolveSession({
+    now: NOW,
+    focusedWorkspaceId: 'w-desk',
+    selectedKey: `group:host-key-1:${encodeURIComponent(GROUP_NAME)}`,
+    localWorkspaceRows: [local],
+    mappings: [GROUP_MAPPING],
+    inventories: [inactive]
+  })
+  assert.equal(selected.groupName, GROUP_NAME)
+  assert.deepEqual(selected.scopeRoots, [
+    GROUP_APP_T5,
+    GROUP_HELPER_T1,
+    GROUP_APP_T7,
+    GROUP_APP_MASTER
+  ])
+})

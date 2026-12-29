@@ -1671,3 +1671,248 @@ test('Remote Mapping Settings auto-deploys on Save and supports explicit Deploy 
   )!
   assert.equal((finalSave.input.hosts[0] as any).autoDeployHelper, false)
 })
+
+test('Source Control shows scanning state initially and resolved empty only after meta.workspaces completes', async () => {
+  let resolveMeta: (value: any) => void = () => {}
+  let metaCalls = 0
+  const mock = createPanelMock({
+    handlers: {
+      'meta.workspaces': () => {
+        metaCalls += 1
+        return new Promise((resolve) => {
+          resolveMeta = resolve
+        })
+      }
+    }
+  })
+  const { window, document } = loadPanel('panel.html', mock)
+  await waitFor(
+    () => metaCalls >= 1 && document.querySelector('.empty-slot .scanning-state'),
+    'initial scanning state'
+  )
+  const emptySlot = document.querySelector('.empty-slot') as HTMLElement
+  assert.equal(emptySlot.dataset.state, 'scanning')
+  assert.equal(emptySlot.hidden, false)
+  assert.ok(emptySlot.querySelector('.codicon-loading.codicon-modifier-spin'))
+  assert.match(emptySlot.textContent ?? '', /Scanning repositories/)
+  assert.equal((emptySlot.textContent ?? '').includes('No Git worktrees'), false, 'no empty-state flash while scanning')
+  assert.equal(document.querySelector('.monaco-list-row.wt-row'), null)
+  // A non-follow meta.changed (agent/status churn) queued during the scan must not
+  // orphan the in-flight scan or leave the loading state stuck forever.
+  mock.emit('meta.changed', {})
+  await sleep(360)
+  assert.equal((document.querySelector('.empty-slot') as HTMLElement).dataset.state, 'scanning')
+  resolveMeta({ repos: [], scope: 'none' })
+  await waitFor(() => (document.querySelector('.empty-slot') as HTMLElement | null)?.dataset.state === 'empty', 'empty state after response')
+  const resolved = document.querySelector('.empty-slot') as HTMLElement
+  assert.equal(resolved.hidden, false)
+  assert.match(resolved.textContent ?? '', /No Git worktrees in the focused workspace/)
+  assert.equal(resolved.querySelector('.scanning-state'), null)
+  assert.equal(resolved.querySelector('.error-state'), null)
+})
+
+test('workspace/focus switch enters scanning state immediately, clears old rows and triggers refresh without 300ms debounce', async () => {
+  const makeRepo = (name: string, id: string) => ({
+    key: `local::${name}`,
+    projectId: name,
+    name,
+    hostId: 'local',
+    path: `D:/${name}`,
+    main: null,
+    worktrees: [
+      {
+        id,
+        name,
+        path: `D:/${name}`,
+        branch: 'main',
+        isMain: true,
+        isActive: true,
+        hostId: 'local',
+        state: null,
+        repoKey: `local::${name}`,
+        dirtyCount: 0
+      }
+    ]
+  })
+  const handlers: Record<string, (input: any) => unknown> = {
+    'meta.workspaces': () => ({ repos: [makeRepo('alpha', 'w-alpha')], focusedWorkspaceId: 'w-alpha' }),
+    'sc.data': (input: any) => ({ repoKey: input.repoKey, path: input.path, branch: 'main', changes: [] })
+  }
+  const mock = createPanelMock({ handlers })
+  const { window, document } = loadPanel('panel.html', mock)
+  await waitFor(
+    () => document.querySelector('.repo-row .repo-name')?.textContent === 'alpha',
+    'alpha rendered'
+  )
+  assert.equal((document.querySelector('.empty-slot') as HTMLElement | null)?.dataset.state, undefined)
+
+  // Direct Orca workspace.changed event: immediate scanning + clear old rows + prompt request.
+  let resolveNext: (value: any) => void = () => {}
+  let refreshed = 0
+  mock.handlers.set('meta.workspaces', () => {
+    refreshed += 1
+    return new Promise((resolve) => {
+      resolveNext = resolve
+    })
+  })
+  const started = Date.now()
+  mock.emit('workspace.changed', {})
+  await waitFor(() => (document.querySelector('.empty-slot') as HTMLElement | null)?.dataset.state === 'scanning', 'scanning on workspace.changed')
+  assert.ok(Date.now() - started < 250, 'workspace switch does not wait for the 300ms debounce')
+  assert.equal(document.querySelector('.repo-row .repo-name'), null, 'old unrelated rows are cleared while scanning')
+  assert.equal((document.querySelector('.empty-slot')?.textContent ?? '').includes('No Git worktrees'), false)
+  await waitFor(() => refreshed >= 1, 'workspace refresh requested')
+  resolveNext({ repos: [makeRepo('beta', 'w-beta')], focusedWorkspaceId: 'w-beta' })
+  await waitFor(() => document.querySelector('.repo-row .repo-name')?.textContent === 'beta', 'beta rendered')
+
+  // meta.changed {follow:true} also scans immediately.
+  let resolveFollow: (value: any) => void = () => {}
+  let followCalls = 0
+  mock.handlers.set('meta.workspaces', () => {
+    followCalls += 1
+    return new Promise((resolve) => {
+      resolveFollow = resolve
+    })
+  })
+  const followStarted = Date.now()
+  mock.emit('meta.changed', { follow: true })
+  await waitFor(() => (document.querySelector('.empty-slot') as HTMLElement | null)?.dataset.state === 'scanning', 'scanning on meta.changed follow')
+  assert.ok(Date.now() - followStarted < 250, 'follow meta.changed is not debounced')
+  assert.equal(document.querySelector('.repo-row'), null)
+  await waitFor(() => followCalls >= 1, 'follow refresh requested')
+  resolveFollow({ repos: [makeRepo('gamma', 'w-gamma')], focusedWorkspaceId: 'w-gamma' })
+  await waitFor(() => document.querySelector('.repo-row .repo-name')?.textContent === 'gamma', 'gamma rendered')
+
+  // visibilitychange when visible triggers scanning + refresh.
+  let resolveVisible: (value: any) => void = () => {}
+  let visibleCalls = 0
+  mock.handlers.set('meta.workspaces', () => {
+    visibleCalls += 1
+    return new Promise((resolve) => {
+      resolveVisible = resolve
+    })
+  })
+  Object.defineProperty(document, 'hidden', { configurable: true, value: false })
+  document.dispatchEvent(new window.Event('visibilitychange'))
+  await waitFor(() => (document.querySelector('.empty-slot') as HTMLElement | null)?.dataset.state === 'scanning', 'scanning on visibilitychange')
+  await waitFor(() => visibleCalls >= 1, 'visibility refresh requested')
+  resolveVisible({ repos: [], scope: 'none' })
+  await waitFor(() => (document.querySelector('.empty-slot') as HTMLElement | null)?.dataset.state === 'empty', 'empty after visibility refresh')
+
+  // window focus triggers scanning + refresh as well.
+  let resolveFocus: (value: any) => void = () => {}
+  let focusCalls = 0
+  mock.handlers.set('meta.workspaces', () => {
+    focusCalls += 1
+    return new Promise((resolve) => {
+      resolveFocus = resolve
+    })
+  })
+  window.dispatchEvent(new window.Event('focus'))
+  await waitFor(() => (document.querySelector('.empty-slot') as HTMLElement | null)?.dataset.state === 'scanning', 'scanning on window focus')
+  await waitFor(() => focusCalls >= 1, 'focus refresh requested')
+  resolveFocus({ repos: [makeRepo('delta', 'w-delta')], focusedWorkspaceId: 'w-delta' })
+  await waitFor(() => document.querySelector('.repo-row .repo-name')?.textContent === 'delta', 'delta rendered')
+})
+
+test('Source Control distinguishes load errors from resolved empty state', async () => {
+  let fail = true
+  const mock = createPanelMock({
+    handlers: {
+      'meta.workspaces': () => {
+        if (fail) return Promise.reject(new Error('remote helper unavailable'))
+        return { repos: [], scope: 'none' }
+      }
+    }
+  })
+  const { document, window } = loadPanel('panel.html', mock)
+  await waitFor(() => (document.querySelector('.empty-slot') as HTMLElement | null)?.dataset.state === 'error', 'error state')
+  const errorNode = document.querySelector('.empty-slot .empty.error-state') as HTMLElement
+  assert.ok(errorNode)
+  assert.equal(errorNode.getAttribute('role'), 'alert')
+  assert.match(errorNode.textContent ?? '', /Error loading repositories: remote helper unavailable/)
+  assert.equal((errorNode.textContent ?? '').includes('No Git worktrees'), false)
+  assert.equal(document.querySelector('.scanning-state'), null)
+  fail = false
+  mock.emit('meta.changed', { follow: true })
+  await waitFor(() => (document.querySelector('.empty-slot') as HTMLElement | null)?.dataset.state === 'scanning', 'scanning retry')
+  await waitFor(() => (document.querySelector('.empty-slot') as HTMLElement | null)?.dataset.state === 'empty', 'empty after retry')
+  assert.match(document.querySelector('.empty-slot')?.textContent ?? '', /No Git worktrees in the focused workspace/)
+  assert.equal(document.querySelector('.empty-state'), null)
+  void window
+})
+
+test('Source Control repo and nested repo rows omit row-level Remote helper/host badges but keep scope host label, changes, branch and actions', async () => {
+  const remoteHost = 'runtime:env-1'
+  const remoteRepo = (name: string, id: string, key: string, isSubmodule = false) => ({
+    key,
+    projectId: name,
+    name,
+    hostId: remoteHost,
+    hostLabel: 'remote-server',
+    path: `/srv/dev/workspace/${name}`,
+    totalChanges: 2,
+    branchSummary: 'develop',
+    relevance: 'session',
+    main: null,
+    worktrees: [
+      {
+        id,
+        name: 'develop',
+        path: `/srv/dev/workspace/${name}`,
+        branch: 'develop',
+        isMain: true,
+        isActive: false,
+        hostId: remoteHost,
+        state: null,
+        repoKey: key,
+        dirtyCount: 2,
+        counts: { staged: 0, unstaged: 2, untracked: 0, conflicted: 0, total: 2 },
+        workspaceKnown: true,
+        remoteDiscovered: true,
+        relevance: 'session',
+        isSubmodule,
+        autoExpand: false
+      }
+    ]
+  })
+  const mock = createPanelMock({
+    handlers: {
+      'meta.workspaces': () => ({
+        repos: [
+          remoteRepo('sample-app', 'w-main', 'host-key::/r/.git/sample-app'),
+          remoteRepo('ui-manager', 'w-sub', 'host-key::/r/.git/modules/ui-manager', true)
+        ],
+        focusedWorkspaceId: 'w-main',
+        scope: 'session',
+        scopeLabel: '会话 · 群聊 · Sample Build Group · remote-server',
+        sessionChoices: [
+          {
+            key: 'group:host-key:Sample%20Build%20Group',
+            kind: 'group-chat',
+            hostKey: 'host-key',
+            hostId: remoteHost,
+            hostLabel: 'remote-server',
+            groupName: 'Sample Build Group',
+            label: 'remote-server · 群聊 · Sample Build Group'
+          }
+        ]
+      }),
+      'sc.data': (input: any) => ({ repoKey: input.repoKey, path: input.path, branch: 'develop', changes: [] })
+    }
+  })
+  const { document } = loadPanel('panel.html', mock)
+  await waitFor(() => document.querySelectorAll('.repo-row .repo-name').length === 2, 'remote repo rows rendered')
+  assert.match(document.querySelector('.scope-btn .scope-value')?.textContent ?? '', /remote-server/)
+  const headers = Array.from(document.querySelectorAll('.repo-row .repo-name')).map((node) => node.textContent)
+  assert.deepEqual(headers, ['sample-app', 'ui-manager'])
+  for (const row of Array.from(document.querySelectorAll('.repo-row'))) {
+    assert.equal(row.querySelector('.host-badge'), null)
+    assert.equal(row.querySelector('.remote-helper-badge'), null)
+    assert.equal(row.querySelector('.repo-host-label'), null)
+    assert.equal(/Remote helper \(SSH\)|remote-server/.test(row.textContent ?? ''), false, 'row text has no remote-helper/host badge')
+    assert.equal(row.querySelector('.repo-changes')?.textContent, '2 changes')
+    assert.equal(row.querySelector('.repo-branch')?.textContent, 'develop')
+    assert.ok(row.querySelector('.actions .repo-graph-btn'), 'repo action button remains aligned')
+  }
+})

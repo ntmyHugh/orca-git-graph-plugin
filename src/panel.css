@@ -372,6 +372,42 @@ select {
   font-size: 11px;
 }
 
+.empty.scanning-state,
+.empty.error-state {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.empty.scanning-state {
+  color: var(--vscode-descriptionForeground, #717171);
+}
+
+.empty.scanning-state .scanning-spinner,
+.scanning-banner .scanning-spinner {
+  flex: none;
+  font-size: 14px;
+}
+
+.empty.error-state,
+.scan-error-banner {
+  color: var(--vscode-errorForeground, #f14c4c);
+}
+
+.scanning-banner,
+.scan-error-banner {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.scm-view.is-scanning .list-host {
+  opacity: 0.55;
+}
+
 .remote-notice {
   padding: 4px 8px;
   color: var(--vscode-descriptionForeground, #717171);

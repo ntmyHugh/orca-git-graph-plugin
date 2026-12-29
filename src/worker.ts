@@ -101,6 +101,7 @@ import {
   type ResolvedSession,
   type SessionChoiceSummary,
   type SessionInventoryHost,
+  type SessionInventoryWorktree,
   type SessionMappingInfo,
   type SessionScopeSettings,
   type TempRemoteHostConfig,
@@ -312,11 +313,13 @@ export default function activate(orca: OrcaWorkerApi, deps: RemoteWorkerDeps = {
   }
 
   function sessionScopeLabel(resolved: ResolvedSession): string {
-    const who = resolved.botName
-      ? `${resolved.botName}${resolved.chatTitle ? ` · ${resolved.chatTitle}` : ''}`
-      : resolved.source === 'selected'
-        ? '所选作用域'
-        : '当前会话'
+    const who = resolved.groupName
+      ? `群聊 · ${resolved.groupName}`
+      : resolved.botName
+        ? `${resolved.botName}${resolved.chatTitle ? ` · ${resolved.chatTitle}` : ''}`
+        : resolved.source === 'selected'
+          ? '所选作用域'
+          : '当前会话'
     const host = resolved.hostLabel ? ` · ${resolved.hostLabel}` : ''
     return `会话 · ${who}${host}`
   }
@@ -622,6 +625,97 @@ export default function activate(orca: OrcaWorkerApi, deps: RemoteWorkerDeps = {
     }
   }
 
+  function buildRemotePlaceholderWorktree(
+    row: SessionInventoryWorktree,
+    mapping: TempRemoteHostConfig,
+    repoKey: string,
+    isMain: boolean,
+    relevance: string
+  ): WorktreeEntry {
+    const rowPath = normalizeSessionPath(row.path)
+    const branch = shortBranch(row.branch ?? null)
+    return {
+      id: row.worktreeId,
+      name:
+        row.displayName ||
+        branch ||
+        row.repo ||
+        rowPath.split('/').filter(Boolean).pop() ||
+        'worktree',
+      path: rowPath,
+      branch,
+      isMain,
+      isActive: false,
+      hostId: mapping.matchHostId,
+      state: null,
+      repoKey,
+      dirtyCount: 0,
+      counts: { staged: 0, unstaged: 0, untracked: 0, conflicted: 0, total: 0 },
+      lastActivityAt: row.lastActivityAt ?? null,
+      workspaceKnown: true,
+      remoteDiscovered: false,
+      relevance,
+      autoExpand: false,
+      isLinkedWorktree: !isMain
+    }
+  }
+
+  function ensureRemotePlaceholderRepo(
+    repos: RepoSummary[],
+    row: SessionInventoryWorktree,
+    mapping: TempRemoteHostConfig,
+    hostLabel: string,
+    relevance: string
+  ): void {
+    if (!row || !row.path) return
+    const rowPath = normalizeSessionPath(row.path)
+    if (isBotHomePath(rowPath)) return
+    for (const repo of repos) {
+      if (repo.worktrees.some((wt) => sessionPathEquals(wt.path, rowPath) || wt.id === row.worktreeId)) {
+        return
+      }
+    }
+    const repoName =
+      row.repo ||
+      row.displayName ||
+      rowPath.split('/').filter(Boolean).pop() ||
+      'repo'
+    const existing = repos.find(
+      (repo) => repo.name.toLowerCase() === repoName.toLowerCase()
+    )
+    if (existing) {
+      existing.worktrees.push(
+        buildRemotePlaceholderWorktree(row, mapping, existing.key, false, relevance)
+      )
+      return
+    }
+    const repoKey = `${mapping.hostKey}::${normalizeSessionPath(rowPath)}`
+    const worktree = buildRemotePlaceholderWorktree(row, mapping, repoKey, true, relevance)
+    repos.push({
+      key: repoKey,
+      projectId: repoKey,
+      name: repoName,
+      hostId: mapping.matchHostId,
+      path: rowPath,
+      main: worktree,
+      worktrees: [worktree],
+      hostLabel,
+      totalChanges: 0,
+      branchSummary: worktree.branch || row.displayName || '',
+      relevance
+    })
+  }
+
+  function buildRemotePlaceholderRepos(
+    rows: SessionInventoryWorktree[],
+    mapping: TempRemoteHostConfig,
+    hostLabel: string,
+    relevance = 'active'
+  ): RepoSummary[] {
+    const repos: RepoSummary[] = []
+    for (const row of rows) ensureRemotePlaceholderRepo(repos, row, mapping, hostLabel, relevance)
+    return repos
+  }
   async function remoteReadTarget(input: {
     hostId?: HostId
     path: string
@@ -1528,11 +1622,18 @@ export default function activate(orca: OrcaWorkerApi, deps: RemoteWorkerDeps = {
               }
             }
           }
+          const localWorkspaceRowsForResolution = localWorkspacesForSession.map((workspace) => ({
+            ...workspace,
+            lastActivityAt:
+              typeof workspace.status?.lastActivityAt === 'number'
+                ? workspace.status.lastActivityAt
+                : null
+          }))
           const resolved = resolveSession({
             now: Date.now(),
             focusedWorkspaceId: focusedWorkspaceId ?? null,
             focusedLocalPath,
-            localWorkspaceRows: localWorkspacesForSession,
+            localWorkspaceRows: localWorkspaceRowsForResolution,
             localProjects: localProjectsForSession,
             mappings,
             inventories: snapshot.inventories,
@@ -1564,6 +1665,23 @@ export default function activate(orca: OrcaWorkerApi, deps: RemoteWorkerDeps = {
               localResult.sessionChoices = sessionChoices
               return localResult
             }
+            if (resolved.groupName) {
+              return {
+                repos: [],
+                focusedWorkspaceId: focusedWorkspaceId ?? null,
+                scope: 'session',
+                scopeLabel: sessionScopeLabel(resolved),
+                selectedSessionKey: resolved.key ?? null,
+                sessionChoices,
+                sessionHint:
+                  resolved.hint ??
+                  `群聊「${resolved.groupName}」暂无关联代码工作区；成员创建或关联 worktree 后会显示`,
+                otherDirtyRepos: [],
+                otherDirtyCount: 0,
+                otherRecentRepos: [],
+                otherRecentCount: 0
+              }
+            }
             if (explicitSession) {
               return {
                 repos: [],
@@ -1591,6 +1709,21 @@ export default function activate(orca: OrcaWorkerApi, deps: RemoteWorkerDeps = {
             const mapping = config.hosts.find((host) => host.hostKey === resolved.hostKey)
             const mappingInfo = mappings.find((entry) => entry.hostKey === resolved.hostKey)
             if (!mapping || !mappingInfo) {
+              if (resolved.groupName) {
+                return {
+                  repos: [],
+                  focusedWorkspaceId: focusedWorkspaceId ?? null,
+                  scope: 'session',
+                  scopeLabel: sessionScopeLabel(resolved),
+                  selectedSessionKey: resolved.key ?? null,
+                  sessionChoices,
+                  sessionHint: `群聊「${resolved.groupName}」暂时无法解析远程映射`,
+                  otherDirtyRepos: [],
+                  otherDirtyCount: 0,
+                  otherRecentRepos: [],
+                  otherRecentCount: 0
+                }
+              }
               const legacy = buildLocalResult()
               return {
                 ...legacy,
@@ -1622,7 +1755,43 @@ export default function activate(orca: OrcaWorkerApi, deps: RemoteWorkerDeps = {
                 sessionPathInside(root, mapping.pathPrefix) &&
                 mapping.allowRoots.some((allowed) => sessionPathInside(root, allowed))
             )
+            const isGroupSession = Boolean(resolved.groupName)
+            const selectedGroupRows = isGroupSession
+              ? inventoryRowsEarly.filter(
+                  (row) =>
+                    Boolean(row.path) &&
+                    !row.botHome &&
+                    !isBotHomePath(row.path) &&
+                    (resolved.activeWorktreeIds.includes(row.worktreeId) ||
+                      resolved.activeWorktrees.some((path) => sessionPathEquals(path, row.path)))
+                )
+              : []
             if (roots.length === 0) {
+              if (resolved.groupName) {
+                const placeholderRepos = buildRemotePlaceholderRepos(
+                  selectedGroupRows,
+                  mapping,
+                  hostLabel,
+                  'active'
+                )
+                return {
+                  repos: placeholderRepos,
+                  focusedWorkspaceId: resolved.groupHomeWorktreeId ?? focusedWorkspaceId ?? null,
+                  scope: 'session',
+                  scopeLabel: sessionScopeLabel(resolved),
+                  selectedSessionKey: resolved.key ?? null,
+                  sessionChoices,
+                  ...(placeholderRepos.length === 0
+                    ? {
+                        sessionHint: `群聊「${resolved.groupName}」暂无关联代码工作区；成员创建或关联 worktree 后会显示`
+                      }
+                    : {}),
+                  otherDirtyRepos: [],
+                  otherDirtyCount: 0,
+                  otherRecentRepos: [],
+                  otherRecentCount: 0
+                }
+              }
               const focusedParsedFallback = focusedWorkspaceId
                 ? parseRemoteWorkspaceId(focusedWorkspaceId)
                 : null
@@ -1737,6 +1906,22 @@ export default function activate(orca: OrcaWorkerApi, deps: RemoteWorkerDeps = {
             })
             const durationMs = Date.now() - started
             if (batch.error && !batch.discovery) {
+              if (resolved.groupName) {
+                return {
+                  repos: buildRemotePlaceholderRepos(selectedGroupRows, mapping, hostLabel, 'active'),
+                  focusedWorkspaceId: resolved.groupHomeWorktreeId ?? focusedWorkspaceId ?? null,
+                  scope: 'session',
+                  scopeLabel: sessionScopeLabel(resolved),
+                  selectedSessionKey: resolved.key ?? null,
+                  sessionChoices,
+                  sessionHint: batch.error,
+                  notice: batch.error,
+                  otherDirtyRepos: [],
+                  otherDirtyCount: 0,
+                  otherRecentRepos: [],
+                  otherRecentCount: 0
+                }
+              }
               return {
                 repos: [],
                 focusedWorkspaceId: focusedWorkspaceId ?? null,
@@ -1772,9 +1957,29 @@ export default function activate(orca: OrcaWorkerApi, deps: RemoteWorkerDeps = {
             for (const status of batch.status?.results ?? []) {
               statusByPath.set(normalizeSessionPath(status.path), status)
             }
+            const groupPathKeys = new Set(
+              selectedGroupRows.map((row) => normalizeSessionPath(row.path).toLowerCase())
+            )
+            const groupCanonicalKeys = isGroupSession ? new Set<string>() : null
+            if (groupCanonicalKeys) {
+              for (const entry of batch.discovery?.repos ?? []) {
+                if (groupPathKeys.has(normalizeSessionPath(entry.path).toLowerCase())) {
+                  groupCanonicalKeys.add(normalizeSessionPath(entry.canonicalRepoRoot).toLowerCase())
+                }
+              }
+            }
             const records: DiscoveredRepoRecord[] = []
             for (const entry of batch.discovery?.repos ?? []) {
               const normalizedPath = normalizeSessionPath(entry.path)
+              if (groupCanonicalKeys) {
+                const entryCanonical = normalizeSessionPath(entry.canonicalRepoRoot).toLowerCase()
+                if (
+                  !groupPathKeys.has(normalizedPath.toLowerCase()) &&
+                  !groupCanonicalKeys.has(entryCanonical)
+                ) {
+                  continue
+                }
+              }
               const status = statusByPath.get(normalizedPath)
               const row = rowByPath.get(normalizedPath.toLowerCase())
               const isFocused = focusedPaths.some((path) => sessionPathEquals(path, normalizedPath))
@@ -1832,6 +2037,11 @@ export default function activate(orca: OrcaWorkerApi, deps: RemoteWorkerDeps = {
             const mainRepos = classification.main.map((group) =>
               buildRemoteRepoSummary(group, mapping, hostLabel)
             )
+            if (isGroupSession) {
+              for (const row of selectedGroupRows) {
+                ensureRemotePlaceholderRepo(mainRepos, row, mapping, hostLabel, 'active')
+              }
+            }
             const otherDirtyRepos = classification.otherDirty.map((group) => {
               const repo = buildRemoteRepoSummary(group, mapping, hostLabel)
               for (const wt of repo.worktrees) {
@@ -1857,7 +2067,9 @@ export default function activate(orca: OrcaWorkerApi, deps: RemoteWorkerDeps = {
             if (batch.error) hints.push(batch.error)
             return {
               repos: mainRepos,
-              focusedWorkspaceId: activeWorktreeId ?? focusedWorkspaceId ?? null,
+              focusedWorkspaceId: isGroupSession
+                ? resolved.groupHomeWorktreeId ?? activeWorktreeId ?? focusedWorkspaceId ?? null
+                : activeWorktreeId ?? focusedWorkspaceId ?? null,
               scope: 'session',
               scopeLabel: sessionScopeLabel(resolved),
               selectedSessionKey: resolved.key ?? null,

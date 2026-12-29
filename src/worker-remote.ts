@@ -248,6 +248,11 @@ function toSessionInventoryWorktree(row: OrcaWorktreeRow, hostKey: string): Sess
     botHome: row.botHome === true,
     lineageParentKey: row.lineageParentKey ?? null,
     lastActivityAt: row.lastActivityAt ?? null,
+    hasAttachedPty: row.hasAttachedPty === true,
+    liveTerminalCount: row.liveTerminalCount ?? 0,
+    lastOutputAt: row.lastOutputAt ?? null,
+    status: row.status ?? null,
+    sidebarStatus: row.sidebarStatus ?? null,
     agents: (row.agents ?? []).map((agent) => ({
       orcaSessionId: agent.orcaSessionId ?? null,
       state: agent.state ?? null,
@@ -610,7 +615,9 @@ export class RemoteRouter {
               title: chat.title,
               lastActivityAt: chat.lastActivityAt ?? null,
               home: chat.home === true,
-              closed: chat.closed === true
+              closed: chat.closed === true,
+              lastAsked: chat.lastAsked ?? null,
+              lastTurnState: chat.lastTurnState ?? null
             }))
           : []
         const workResult = workResults[i]

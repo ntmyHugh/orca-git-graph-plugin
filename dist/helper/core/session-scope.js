@@ -19,6 +19,8 @@ exports.SESSION_SCOPE_MAX_REPOS_KEY = 'sessionScope.maxRepos';
 exports.SESSION_SCOPE_EXTRA_ROOTS_KEY = 'sessionScope.extraRoots';
 exports.DEFAULT_SESSION_WINDOW_HOURS = 168;
 exports.DEFAULT_SESSION_MAX_REPOS = 50;
+const GROUP_MEMBER_RECENT_MS = 72 * 3600 * 1000;
+const GROUP_ACTIVE_RECENT_MS = 30 * 60 * 1000;
 function parseSessionScopeSettings(raw) {
     const source = raw ?? {};
     const errors = [];
@@ -150,7 +152,12 @@ function choiceSummary(choice) {
         baseWorkspaces: choice.baseWorkspaces.slice(),
         updatedAt: choice.updatedAt,
         running: choice.running,
-        label: choice.label
+        label: choice.label,
+        ...(choice.groupName !== undefined ? { groupName: choice.groupName } : {}),
+        ...(choice.groupMembers !== undefined ? { groupMembers: choice.groupMembers.slice() } : {}),
+        ...(choice.groupHomePath !== undefined ? { groupHomePath: choice.groupHomePath } : {}),
+        ...(choice.groupHomeWorktreeId !== undefined ? { groupHomeWorktreeId: choice.groupHomeWorktreeId } : {}),
+        ...(choice.groupActive !== undefined ? { groupActive: choice.groupActive } : {})
     };
 }
 function trimString(value) {
@@ -251,17 +258,204 @@ function resolveWorkItemRows(allRows, botRows, name) {
     if (inBotPool.length > 0)
         return inBotPool;
     const global = allRows.filter((row) => rowMatchesWorkspaceName(row, name));
-    return global.length === 1 ? global : [];
+    if (global.length === 1)
+        return global;
+    // Orca work items often encode a worktree as "<repo> (<displayName>)" or just
+    // the worktree display name (for example "sample-repo (t5-release)").
+    const spec = /^(.+?)\s+\(([^()]+)\)\s*$/.exec(name.trim());
+    if (spec) {
+        const repoToken = spec[1].trim();
+        const displayToken = spec[2].trim();
+        const matchRow = (row) => trimString(row.repo) === repoToken &&
+            (trimString(row.displayName) === displayToken ||
+                pathBasename(row.path) === displayToken ||
+                shortBranchName(row.branch) === displayToken);
+        const inBot = botRows.filter(matchRow);
+        if (inBot.length > 0)
+            return inBot;
+        const everywhere = allRows.filter(matchRow);
+        return everywhere.length === 1 ? everywhere : [];
+    }
+    const token = name.trim();
+    if (!token)
+        return [];
+    const inBotByDisplay = botRows.filter((row) => trimString(row.displayName) === token || pathBasename(row.path) === token);
+    if (inBotByDisplay.length > 0)
+        return inBotByDisplay;
+    const globalByDisplay = allRows.filter((row) => trimString(row.displayName) === token || pathBasename(row.path) === token);
+    return globalByDisplay.length === 1 ? globalByDisplay : [];
+}
+function isGroupAnchorRow(row) {
+    if (!row || !row.worktreeId || !row.path)
+        return false;
+    if (!isBotHomePath(row.path))
+        return false;
+    if (trimString(row.bot))
+        return false;
+    if (row.workspaceKind === 'git')
+        return false;
+    const name = trimString(row.displayName) || botHomeNameFromPath(row.path) || '';
+    if (!name)
+        return false;
+    if (name.toLowerCase() === 'home')
+        return false;
+    return isAnchorPath(row.path);
+}
+function isGroupMemberChat(chat) {
+    if (!chat)
+        return false;
+    if (chat.id && chat.id.startsWith('bot-group-member-'))
+        return true;
+    if (chat.lastAsked && /shared group/i.test(chat.lastAsked))
+        return true;
+    return false;
+}
+function rowAgentRunning(row) {
+    return (row.agents ?? []).some(agentIsRunning);
+}
+function isGroupRowRecentlyActive(row, now) {
+    if (rowAgentRunning(row))
+        return true;
+    const status = trimString(row.status).toLowerCase();
+    if (status === 'working' || status === 'active')
+        return true;
+    if (row.hasAttachedPty === true || (row.liveTerminalCount ?? 0) > 0)
+        return true;
+    const activity = numeric(row.lastActivityAt);
+    return activity > 0 && now > 0 && activity >= now - GROUP_MEMBER_RECENT_MS;
 }
 function agentIsRunning(agent) {
     const state = (agent.state ?? '').toLowerCase();
     return state === 'working' || state === 'blocked' || state === 'waiting';
 }
-function buildSessionChoices(inventories, extraScopeRoots = [], mappings = []) {
+function buildSessionChoices(inventories, extraScopeRoots = [], mappings = [], options = {}) {
     const choices = [];
+    const now = numeric(options.now) || Date.now();
     for (const host of inventories) {
         const rows = host.worktrees.filter((row) => row.worktreeId && row.path && !isAnchorPath(row.path));
         const allRows = host.worktrees.filter((row) => row.worktreeId && row.path);
+        const groupDrafts = new Map();
+        const ensureGroup = (name) => {
+            const groupName = name.trim();
+            if (!groupName || groupName.toLowerCase() === 'home')
+                return null;
+            let draft = groupDrafts.get(groupName);
+            if (!draft) {
+                draft = {
+                    name: groupName,
+                    memberBots: new Set(),
+                    chatsByBot: new Map(),
+                    workItemsByBot: new Map()
+                };
+                groupDrafts.set(groupName, draft);
+            }
+            return draft;
+        };
+        for (const row of allRows) {
+            if (!isGroupAnchorRow(row))
+                continue;
+            const name = trimString(row.displayName) || botHomeNameFromPath(row.path) || '';
+            const draft = ensureGroup(name);
+            if (!draft)
+                continue;
+            if (!draft.homeRow || numeric(row.lastActivityAt) > numeric(draft.homeRow.lastActivityAt)) {
+                draft.homeRow = row;
+            }
+        }
+        for (const [bot, chats] of Object.entries(host.chatsByBot)) {
+            for (const chat of chats) {
+                if (chat.closed || !isGroupMemberChat(chat))
+                    continue;
+                const title = trimString(chat.title);
+                if (!title)
+                    continue;
+                const draft = ensureGroup(title);
+                if (!draft)
+                    continue;
+                draft.memberBots.add(bot);
+                const list = draft.chatsByBot.get(bot) ?? [];
+                list.push(chat);
+                draft.chatsByBot.set(bot, list);
+            }
+        }
+        for (const [bot, items] of Object.entries(host.workItemsByBot)) {
+            for (const item of items) {
+                const title = trimString(item.sourceTitle);
+                const draft = groupDrafts.get(title);
+                if (!draft)
+                    continue;
+                draft.memberBots.add(bot);
+                const list = draft.workItemsByBot.get(bot) ?? [];
+                list.push(item);
+                draft.workItemsByBot.set(bot, list);
+            }
+        }
+        for (const draft of groupDrafts.values()) {
+            const memberBots = [...draft.memberBots].sort((a, b) => a.localeCompare(b));
+            const memberBotRows = rows.filter((row) => memberBots.includes(trimString(row.bot)));
+            const selectedRowMap = new Map();
+            for (const draftItems of draft.workItemsByBot.values()) {
+                for (const item of draftItems) {
+                    const name = trimString(item.workspace);
+                    if (!name)
+                        continue;
+                    for (const row of resolveWorkItemRows(rows, memberBotRows, name)) {
+                        if (!row.botHome && !isAnchorPath(row.path))
+                            selectedRowMap.set(row.worktreeId, row);
+                    }
+                }
+            }
+            for (const row of memberBotRows) {
+                if (isGroupRowRecentlyActive(row, now))
+                    selectedRowMap.set(row.worktreeId, row);
+            }
+            const selectedRows = [...selectedRowMap.values()];
+            const paths = uniquePaths(selectedRows.map((row) => row.path));
+            const home = draft.homeRow;
+            const memberChats = [...draft.chatsByBot.values()].flat();
+            const groupChatIds = new Set(memberChats.map((chat) => chat.id).filter(Boolean));
+            const groupAgents = host.agents.filter((agent) => Boolean(agent.orcaSessionId && groupChatIds.has(agent.orcaSessionId)) ||
+                memberBots.includes(trimString(agent.workspace)));
+            const groupItems = [...draft.workItemsByBot.values()].flat();
+            const running = memberChats.some((chat) => {
+                const state = trimString(chat.lastTurnState).toLowerCase();
+                return state === 'open' || state === 'working' || state === 'blocked' || state === 'waiting';
+            }) ||
+                groupAgents.some(agentIsRunning) ||
+                selectedRows.some((row) => rowAgentRunning(row) ||
+                    trimString(row.status).toLowerCase() === 'working') ||
+                groupItems.some((item) => trimString(item.state).toLowerCase() === 'working');
+            const updatedAt = Math.max(0, numeric(home?.lastActivityAt), numeric(home?.lastOutputAt), ...memberChats.map((chat) => numeric(chat.lastActivityAt)), ...selectedRows.map((row) => numeric(row.lastActivityAt)), ...groupAgents.map((agent) => numeric(agent.updatedAt)), ...groupItems.map((item) => numeric(item.startedAt)));
+            const homeLive = Boolean(home &&
+                (home.hasAttachedPty === true ||
+                    (home.liveTerminalCount ?? 0) > 0 ||
+                    trimString(home.status).toLowerCase() === 'active'));
+            const recent = updatedAt > 0 && now > 0 && updatedAt >= now - GROUP_ACTIVE_RECENT_MS;
+            const groupActive = recent && (homeLive || running);
+            choices.push({
+                key: `group:${host.hostKey}:${encodeURIComponent(draft.name)}`,
+                kind: 'group-chat',
+                hostKey: host.hostKey,
+                hostId: host.hostId,
+                hostLabel: host.hostLabel,
+                environmentId: host.environmentId,
+                botName: null,
+                chatId: null,
+                chatTitle: draft.name,
+                baseWorkspaces: paths,
+                scopeRoots: paths,
+                activeWorktrees: paths,
+                activeWorktreeIds: selectedRows.map((row) => row.worktreeId),
+                updatedAt,
+                running,
+                label: `${host.hostLabel} · 群聊 · ${draft.name}`,
+                groupName: draft.name,
+                groupMembers: memberBots,
+                groupHomePath: home?.path ? normalizeSessionPath(home.path) : null,
+                groupHomeWorktreeId: home?.worktreeId ?? null,
+                groupActive
+            });
+        }
         const botNames = new Set();
         for (const row of allRows) {
             if (trimString(row.bot))
@@ -277,7 +471,7 @@ function buildSessionChoices(inventories, extraScopeRoots = [], mappings = []) {
             const botHomeRows = allRows.filter((row) => trimString(row.bot) === botName && (row.botHome === true || isBotHomePath(row.path)));
             const botRows = rows.filter((row) => trimString(row.bot) === botName);
             const allChats = (host.chatsByBot[botName] ?? [])
-                .filter((chat) => !chat.closed)
+                .filter((chat) => !chat.closed && !isGroupMemberChat(chat))
                 .slice()
                 .sort((a, b) => numeric(b.lastActivityAt) - numeric(a.lastActivityAt));
             const homeChat = allChats.find((chat) => chat.home);
@@ -286,7 +480,7 @@ function buildSessionChoices(inventories, extraScopeRoots = [], mappings = []) {
             const chatList = chats.length > 0
                 ? chats
                 : [{ id: '', title: '', lastActivityAt: 0, home: true }];
-            const workItems = host.workItemsByBot[botName] ?? [];
+            const workItems = (host.workItemsByBot[botName] ?? []).filter((item) => !groupDrafts.has(trimString(item.sourceTitle)));
             const multipleChats = chatList.filter((chat) => !chat.home && chat.id).length > 1;
             for (const chat of chatList) {
                 let matchingItems = workItems;
@@ -460,7 +654,12 @@ function choiceFromSession(choice, source, focusedWorkspaceId, extraScopeRoots, 
         focusedWorkspaceId,
         choices,
         hint: null,
-        ambiguousChat: Boolean(choice.ambiguousChat)
+        ambiguousChat: Boolean(choice.ambiguousChat),
+        groupName: choice.groupName ?? null,
+        groupMembers: choice.groupMembers ? choice.groupMembers.slice() : [],
+        groupHomePath: choice.groupHomePath ?? null,
+        groupHomeWorktreeId: choice.groupHomeWorktreeId ?? null,
+        groupActive: Boolean(choice.groupActive)
     };
 }
 function mostRecentChoice(choices) {
@@ -492,7 +691,10 @@ function parseLegacyRemoteId(value) {
 function resolveSession(input) {
     const mappings = input.mappings;
     const extraRoots = input.extraScopeRoots ?? [];
-    const choices = buildSessionChoices(input.inventories, extraRoots, mappings);
+    const choices = buildSessionChoices(input.inventories, extraRoots, mappings, {
+        now: input.now,
+        windowMs: input.nowWindowMs
+    });
     const focusedId = input.focusedWorkspaceId;
     const emptyResult = (hint) => ({
         key: null,
@@ -533,6 +735,69 @@ function resolveSession(input) {
     const localRow = focusedId
         ? input.localWorkspaceRows.find((row) => row.id === focusedId)
         : undefined;
+    const groupChoices = choices.filter((choice) => choice.kind === 'group-chat');
+    const sortGroups = (groups) => groups.slice().sort((a, b) => {
+        if (a.running !== b.running)
+            return a.running ? -1 : 1;
+        if (b.updatedAt !== a.updatedAt)
+            return b.updatedAt - a.updatedAt;
+        return a.label.localeCompare(b.label);
+    });
+    const groupForHomeRow = (row) => groupChoices.find((group) => (group.groupHomeWorktreeId && group.groupHomeWorktreeId === row.worktreeId) ||
+        (group.groupHomePath && sessionPathEquals(group.groupHomePath, row.path))) ?? null;
+    const groupForBot = (bot) => {
+        if (!bot)
+            return null;
+        const groups = groupChoices.filter((group) => (group.groupMembers ?? []).includes(bot));
+        return sortGroups(groups)[0] ?? null;
+    };
+    const activeGroups = sortGroups(groupChoices.filter((group) => group.groupActive));
+    const focusedRowPath = focusedHostRow?.path ?? localRow?.path ?? '';
+    const focusedActivity = Math.max(numeric(focusedHostRow?.lastActivityAt), numeric(localRow?.lastActivityAt), numeric(focusedRowPath
+        ? allInventoryRows.find((row) => sessionPathEquals(row.path, focusedRowPath))?.lastActivityAt
+        : null));
+    // Focused group home (the non-git bot-group anchor row) resolves directly to
+    // that group session, never to the anchor as a repo or to an unrelated local repo.
+    if (focusedHostRow && isGroupAnchorRow(focusedHostRow)) {
+        const group = groupForHomeRow(focusedHostRow);
+        if (group) {
+            return choiceFromSession(group, 'readContext', focusedId, extraRoots, mappings, choices);
+        }
+    }
+    if (localRow && localRow.kind === 'folder' && isBotHomePath(localRow.path)) {
+        const group = groupChoices.find((entry) => entry.groupHomePath && sessionPathEquals(entry.groupHomePath, localRow.path));
+        if (group) {
+            return choiceFromSession(group, 'readContext', focusedId, extraRoots, mappings, choices);
+        }
+    }
+    // Member bot home ids resolve to their group when the bot belongs to one.
+    if (focusedHostRow && isBotHomePath(focusedHostRow.path) && !trimString(focusedHostRow.bot)) {
+        const group = groupForHomeRow(focusedHostRow);
+        if (group) {
+            return choiceFromSession(group, 'readContext', focusedId, extraRoots, mappings, choices);
+        }
+    }
+    const focusedBotHomeName = focusedHostRow
+        ? trimString(focusedHostRow.bot) || botHomeNameFromPath(focusedHostRow.path) || ''
+        : localRow && isBotHomePath(localRow.path)
+            ? botHomeNameFromPath(localRow.path) || ''
+            : '';
+    if (focusedBotHomeName && isBotHomePath(focusedHostRow?.path ?? localRow?.path ?? '')) {
+        const group = groupForBot(focusedBotHomeName);
+        if (group) {
+            return choiceFromSession(group, 'readContext', focusedId, extraRoots, mappings, choices);
+        }
+    }
+    // When a group chat is live/active in Orca (its group-bot terminal/home is
+    // attached and active recently), host workspace.readContext can still point at
+    // the previously focused workspace (often an unrelated local repo). Prefer the
+    // active group unless the focused workspace is a newer group/member workspace.
+    if (activeGroups.length > 0) {
+        const chosen = activeGroups[0];
+        if (!focusedActivity || chosen.updatedAt >= focusedActivity) {
+            return choiceFromSession(chosen, 'recent-active', focusedId, extraRoots, mappings, choices);
+        }
+    }
     if (focusedHostRow) {
         const host = input.inventories.find((entry) => entry.worktrees.some((row) => row.worktreeId === focusedHostRow.worktreeId));
         const hostKey = host?.hostKey ?? focusedHostRow.hostKey;
@@ -659,7 +924,8 @@ function resolveSession(input) {
     // readContext did not match any local workspace or inventory row (for example a
     // remote bot chat whose focus is not visible locally). Default to the most
     // recent active session choice; the UI picker persists explicit choices.
-    const recent = mostRecentChoice(choices);
+    const recentGroup = focusedId ? sortGroups(groupChoices)[0] : null;
+    const recent = recentGroup ?? mostRecentChoice(choices);
     if (recent) {
         return choiceFromSession(recent, 'recent-active', focusedId, extraRoots, mappings, choices);
     }

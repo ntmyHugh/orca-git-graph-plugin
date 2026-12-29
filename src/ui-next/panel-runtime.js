@@ -36,6 +36,9 @@
       refreshing: new Set(),
       loadingMore: new Set(),
       statusMessage: '',
+      scanning: true,
+      scanError: '',
+      hasLoadedOnce: false,
       scopeMode: 'none',
       remoteNotice: '',
       scopeLabel: '',
@@ -57,8 +60,12 @@
     let refreshQueuedFollow = false
     let refreshQueuedForce = false
     let metaChangedTimer
+    let scanEpoch = 0
     let disposed = false
     let themeSubscription = null
+    let workspaceSubscription = null
+    let focusHandler = null
+    let visibilityHandler = null
 
     const notify = () => {
       if (!disposed && typeof opts.onRender === 'function') opts.onRender()
@@ -833,12 +840,14 @@
     }
 
     function refresh(follow, force) {
+      const followNow = Boolean(follow)
       if (refreshInFlight) {
-        refreshQueuedFollow = refreshQueuedFollow || Boolean(follow)
+        refreshQueuedFollow = refreshQueuedFollow || followNow
         refreshQueuedForce = refreshQueuedForce || Boolean(force)
+        if (followNow) beginScan(followNow)
         return refreshInFlight
       }
-      const followNow = Boolean(follow)
+      const epoch = beginScan(followNow)
       const run = (async () => {
         try {
           const request = {}
@@ -849,6 +858,7 @@
             Object.keys(request).length > 0
               ? await orca.plugin.request('meta.workspaces', request, { timeoutMs: REMOTE_NETWORK_REQUEST_TIMEOUT_MS })
               : await orca.plugin.request('meta.workspaces', {}, { timeoutMs: REMOTE_NETWORK_REQUEST_TIMEOUT_MS })
+          if (epoch !== scanEpoch) return
           state.repos = result.repos || []
           state.otherDirtyRepos = Array.isArray(result.otherDirtyRepos) ? result.otherDirtyRepos : []
           state.otherRecentRepos = Array.isArray(result.otherRecentRepos) ? result.otherRecentRepos : []
@@ -893,13 +903,23 @@
             if (found && found.wt.remoteDiscovered !== false) toLoad.push(loadSc(found.wt, true))
           }
           if (toLoad.length > 0) await Promise.all(toLoad)
+          if (epoch !== scanEpoch) return
+          state.hasLoadedOnce = true
+          state.scanning = false
+          state.scanError = ''
           notify()
           if (followNow && state.focusedId) {
             if (typeof opts.onFollow === 'function') opts.onFollow(state.focusedId)
             else if (typeof opts.onRender === 'function') opts.onRender()
           }
         } catch (error) {
-          setStatus('Error: ' + (error && error.message ? error.message : String(error)))
+          if (epoch !== scanEpoch) return
+          const message = error && error.message ? error.message : String(error)
+          state.hasLoadedOnce = true
+          state.scanning = false
+          state.scanError = message
+          setStatus('Error: ' + message)
+          notify()
         }
       })()
       refreshInFlight = run
@@ -917,6 +937,24 @@
         }
       })
       return run
+    }
+
+    function clearRowsForScan() {
+      state.repos = []
+      state.otherDirtyRepos = []
+      state.otherRecentRepos = []
+      state.remoteNotice = ''
+      state.scopeMode = 'none'
+      state.scCache.clear()
+    }
+
+    function beginScan(followNow) {
+      const epoch = ++scanEpoch
+      state.scanning = true
+      state.scanError = ''
+      if (followNow && state.hasLoadedOnce) clearRowsForScan()
+      notify()
+      return epoch
     }
 
     async function loadPersistedUi() {
@@ -993,6 +1031,18 @@
       }, 300)
     }
 
+    function handleWorkspaceChanged() {
+      if (disposed) return
+      void refresh(true)
+    }
+
+    function handleFocusOrVisibility() {
+      if (disposed) return
+      const documentRef = root.document
+      if (documentRef && (documentRef.hidden || documentRef.visibilityState === 'hidden')) return
+      void refresh(true)
+    }
+
     let initialized = false
     async function init() {
       if (initialized) return
@@ -1009,6 +1059,21 @@
       } catch {
         /* plugin events are best effort in some harnesses */
       }
+      try {
+        workspaceSubscription = orca.on('workspace.changed', handleWorkspaceChanged)
+      } catch {
+        workspaceSubscription = null
+      }
+      try {
+        focusHandler = () => handleFocusOrVisibility()
+        root.addEventListener('focus', focusHandler)
+        if (root.document && typeof root.document.addEventListener === 'function') {
+          visibilityHandler = () => handleFocusOrVisibility()
+          root.document.addEventListener('visibilitychange', visibilityHandler)
+        }
+      } catch {
+        /* window focus/visibility best effort in some harnesses */
+      }
       await loadPersistedUi()
       await loadPreviewConfig()
       await refresh(true)
@@ -1019,6 +1084,21 @@
       if (state.toastTimer) clearTimeout(state.toastTimer)
       if (metaChangedTimer) clearTimeout(metaChangedTimer)
       if (themeSubscription && typeof themeSubscription.dispose === 'function') themeSubscription.dispose()
+      if (workspaceSubscription && typeof workspaceSubscription.dispose === 'function') {
+        try {
+          workspaceSubscription.dispose()
+        } catch {
+          /* best effort */
+        }
+      }
+      try {
+        if (focusHandler) root.removeEventListener('focus', focusHandler)
+        if (visibilityHandler && root.document && typeof root.document.removeEventListener === 'function') {
+          root.document.removeEventListener('visibilitychange', visibilityHandler)
+        }
+      } catch {
+        /* best effort */
+      }
     }
 
     return {
