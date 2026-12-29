@@ -1,7 +1,7 @@
 {
   "name": "orca-git-graph-plugin",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "VSCode-style Source Control and Git Graph for Orca worktrees",
   "scripts": {
     "typecheck": "tsc -p .",

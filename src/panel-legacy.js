@@ -66,6 +66,7 @@
   let scanning = true
   let scanError = ''
   let hasLoadedOnce = false
+  let graphScopePin = null
 
   const rootEl = document.getElementById('root')
   const statusMain = document.getElementById('status-main')
@@ -1372,8 +1373,54 @@
     }
   }
 
+  function isGraphScopePinned() {
+    if (!graphScopePin) return false
+    if (Date.now() < graphScopePin.until) return true
+    graphScopePin = null
+    return false
+  }
+
+  async function pinScopeForGraphOpen() {
+    if (scopeMode !== 'session' || !selectedSessionKey) return null
+    if (persistedSessionKey || persistedScopeRoot) return null
+    const key = String(selectedSessionKey)
+    const previous = {
+      persistedSessionKey,
+      persistedScopeRoot,
+      selectedSessionKey
+    }
+    persistedSessionKey = key
+    graphScopePin = { key, previous, until: Date.now() + 2500 }
+    try {
+      await orca.storage.set('sourceControl.sessionKey', key)
+    } catch {
+      /* storage is best effort */
+    }
+    return { key, previous }
+  }
+
+  async function releaseScopePinOnFailure(pin) {
+    if (!pin) return
+    if (persistedSessionKey === pin.key) {
+      persistedSessionKey = pin.previous.persistedSessionKey
+      persistedScopeRoot = pin.previous.persistedScopeRoot
+      selectedSessionKey = pin.previous.selectedSessionKey
+      try {
+        if (pin.previous.persistedSessionKey) {
+          await orca.storage.set('sourceControl.sessionKey', pin.previous.persistedSessionKey)
+        } else {
+          await orca.storage.delete('sourceControl.sessionKey')
+        }
+      } catch {
+        /* storage is best effort */
+      }
+    }
+    if (graphScopePin && graphScopePin.key === pin.key) graphScopePin = null
+  }
+
   async function openGraph(repo, wt) {
     const label = repo && wt && repo.name !== wt.name ? `${repo.name} / ${wt.name}` : repo ? repo.name : wt ? wt.name : 'repo'
+    const scopePin = await pinScopeForGraphOpen()
     try {
       setStatus('Opening Git Graph…')
       const result = await orca.plugin.request('graph.open', {
@@ -1385,6 +1432,9 @@
         branch: wt.branch
       })
       if (result.opened) {
+        if (scopePin && graphScopePin && graphScopePin.key === scopePin.key) {
+          graphScopePin.until = Date.now() + 1500
+        }
         const remote = Boolean(wt.hostId && wt.hostId !== 'local')
         const focused = !focusedId || wt.id === focusedId
         const detailParts = []
@@ -1399,6 +1449,7 @@
         setStatus('Opened Git Graph')
         setToast('success', `已打开 Git Graph：${label}`, detailParts.join('\n'))
       } else {
+        await releaseScopePinOnFailure(scopePin)
         const reason = result.reason || 'unknown error'
         const unregistered =
           Boolean(wt.workspaceKnown === false) || String(wt.id || '').startsWith('remote-worktree:')
@@ -1412,6 +1463,7 @@
         )
       }
     } catch (error) {
+      await releaseScopePinOnFailure(scopePin)
       const message = error && error.message ? error.message : String(error)
       setStatus('Error: ' + message)
       setToast('error', `无法打开 Git Graph：${label}`, message)
@@ -1559,6 +1611,7 @@
   }
 
   async function selectSession(key) {
+    graphScopePin = null
     selectedSessionKey = key || null
     persistedSessionKey = key || ''
     persistedScopeRoot = ''
@@ -1586,6 +1639,7 @@
       'Use Scope Root'
     )
     if (!values || !values.path.trim()) return
+    graphScopePin = null
     persistedScopeRoot = values.path.trim()
     persistedSessionKey = ''
     selectedSessionKey = null
@@ -2299,26 +2353,32 @@
   let metaChangedTimer
   orca.plugin.on('meta.changed', (payload) => {
     const follow = Boolean(payload && payload.follow)
+    const pinned = isGraphScopePinned()
     if (follow) {
       if (metaChangedTimer) {
         clearTimeout(metaChangedTimer)
         metaChangedTimer = undefined
       }
+      if (pinned) return
       void refresh(true)
       return
     }
-    if (metaChangedTimer) return
+    if (pinned || metaChangedTimer) return
     metaChangedTimer = setTimeout(() => {
       metaChangedTimer = undefined
       void refresh(false)
     }, 300)
   })
   function handleFocusOrVisibilityLegacy() {
+    if (isGraphScopePinned()) return
     if (document.hidden || document.visibilityState === 'hidden') return
     void refresh(true)
   }
   try {
-    const workspaceSubscription = orca.on('workspace.changed', () => void refresh(true))
+    const workspaceSubscription = orca.on('workspace.changed', () => {
+      if (isGraphScopePinned()) return
+      void refresh(true)
+    })
     void workspaceSubscription
   } catch {
     /* workspace event subscription is best effort */

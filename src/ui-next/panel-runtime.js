@@ -61,6 +61,7 @@
     let refreshQueuedForce = false
     let metaChangedTimer
     let scanEpoch = 0
+    let graphScopePin = null
     let disposed = false
     let themeSubscription = null
     let workspaceSubscription = null
@@ -72,6 +73,51 @@
     }
     const statusChanged = () => {
       if (!disposed && typeof opts.onStatus === 'function') opts.onStatus()
+    }
+
+    function isGraphScopePinned() {
+      if (!graphScopePin) return false
+      if (Date.now() < graphScopePin.until) return true
+      graphScopePin = null
+      return false
+    }
+
+    async function pinScopeForGraphOpen() {
+      if (state.scopeMode !== 'session' || !state.selectedSessionKey) return null
+      if (state.persistedSessionKey || state.persistedScopeRoot) return null
+      const key = String(state.selectedSessionKey)
+      const previous = {
+        persistedSessionKey: state.persistedSessionKey,
+        persistedScopeRoot: state.persistedScopeRoot,
+        selectedSessionKey: state.selectedSessionKey
+      }
+      state.persistedSessionKey = key
+      graphScopePin = { key, previous, until: Date.now() + 2500 }
+      try {
+        await orca.storage.set('sourceControl.sessionKey', key)
+      } catch {
+        /* storage is best effort */
+      }
+      return { key, previous }
+    }
+
+    async function releaseScopePinOnFailure(pin) {
+      if (!pin) return
+      if (state.persistedSessionKey === pin.key) {
+        state.persistedSessionKey = pin.previous.persistedSessionKey
+        state.persistedScopeRoot = pin.previous.persistedScopeRoot
+        state.selectedSessionKey = pin.previous.selectedSessionKey
+        try {
+          if (pin.previous.persistedSessionKey) {
+            await orca.storage.set('sourceControl.sessionKey', pin.previous.persistedSessionKey)
+          } else {
+            await orca.storage.delete('sourceControl.sessionKey')
+          }
+        } catch {
+          /* storage is best effort */
+        }
+      }
+      if (graphScopePin && graphScopePin.key === pin.key) graphScopePin = null
     }
 
     function setStatus(text) {
@@ -718,6 +764,7 @@
 
     async function openGraph(repo, wt) {
       const label = repo && wt && repo.name !== wt.name ? `${repo.name} / ${wt.name}` : repo ? repo.name : wt ? wt.name : 'repo'
+      const scopePin = await pinScopeForGraphOpen()
       try {
         setStatus('Opening Git Graph…')
         const result = await orca.plugin.request('graph.open', {
@@ -729,6 +776,9 @@
           branch: wt.branch
         })
         if (result.opened) {
+          if (scopePin && graphScopePin && graphScopePin.key === scopePin.key) {
+            graphScopePin.until = Date.now() + 1500
+          }
           const remote = Boolean(wt.hostId && wt.hostId !== 'local')
           const focused = !state.focusedId || wt.id === state.focusedId
           const detailParts = []
@@ -743,6 +793,7 @@
           setStatus('Opened Git Graph')
           setToast('success', `已打开 Git Graph：${label}`, detailParts.join('\n'))
         } else {
+          await releaseScopePinOnFailure(scopePin)
           const reason = result.reason || 'unknown error'
           const unregistered =
             Boolean(wt.workspaceKnown === false) || String(wt.id || '').startsWith('remote-worktree:')
@@ -756,6 +807,7 @@
           )
         }
       } catch (error) {
+        await releaseScopePinOnFailure(scopePin)
         const message = error && error.message ? error.message : String(error)
         setStatus('Error: ' + message)
         setToast('error', `无法打开 Git Graph：${label}`, message)
@@ -983,6 +1035,7 @@
     }
 
     async function selectSession(key) {
+      graphScopePin = null
       state.selectedSessionKey = key || null
       state.persistedSessionKey = key || ''
       state.persistedScopeRoot = ''
@@ -999,6 +1052,7 @@
     async function useScopeRoot(path) {
       const trimmed = String(path || '').trim()
       if (!trimmed) return
+      graphScopePin = null
       state.persistedScopeRoot = trimmed
       state.persistedSessionKey = ''
       state.selectedSessionKey = null
@@ -1016,15 +1070,17 @@
       // the Source Control menu/dialog checkboxes in sync with worker settings.
       void loadPreviewConfig()
       const follow = Boolean(payload && payload.follow)
+      const pinned = isGraphScopePinned()
       if (follow) {
         if (metaChangedTimer) {
           clearTimeout(metaChangedTimer)
           metaChangedTimer = undefined
         }
+        if (pinned) return
         void refresh(true)
         return
       }
-      if (metaChangedTimer) return
+      if (pinned || metaChangedTimer) return
       metaChangedTimer = setTimeout(() => {
         metaChangedTimer = undefined
         void refresh(false)
@@ -1033,11 +1089,13 @@
 
     function handleWorkspaceChanged() {
       if (disposed) return
+      if (isGraphScopePinned()) return
       void refresh(true)
     }
 
     function handleFocusOrVisibility() {
       if (disposed) return
+      if (isGraphScopePinned()) return
       const documentRef = root.document
       if (documentRef && (documentRef.hidden || documentRef.visibilityState === 'hidden')) return
       void refresh(true)

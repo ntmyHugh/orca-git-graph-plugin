@@ -246,6 +246,7 @@ function toSessionInventoryWorktree(row: OrcaWorktreeRow, hostKey: string): Sess
     workspaceKind: row.workspaceKind ?? null,
     bot: row.bot ?? null,
     botHome: row.botHome === true,
+    botOwnerOriginChatId: row.botOwnerOriginChatId ?? null,
     lineageParentKey: row.lineageParentKey ?? null,
     lastActivityAt: row.lastActivityAt ?? null,
     hasAttachedPty: row.hasAttachedPty === true,

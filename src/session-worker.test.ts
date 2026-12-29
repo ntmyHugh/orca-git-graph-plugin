@@ -1668,13 +1668,119 @@ test('focused local workspace wins over unrelated bot homes for remote bridge ho
   assert.equal(fs.existsSync(path.join(bot2, '.orca-git-graph')), false)
 })
 
+test('remote bridge host selection avoids the plugin dev workspace and prefers a neutral idle workspace over recent activity', async () => {
+  const fixture = makeRemoteFixture()
+  const pluginDir = tmpDir('gitgraph-plugin-dev-')
+  initRepo(pluginDir)
+  const recentDir = tmpDir('gitgraph-recent-bridge-')
+  initRepo(recentDir)
+  const neutralDir = tmpDir('gitgraph-neutral-bridge-')
+  initRepo(neutralDir)
+  const botRoot = tmpDir('gitgraph-bot-neutral-')
+  const bot2 = path.join(botRoot, '.orca', 'bots', 'bot-2')
+  fs.mkdirSync(bot2, { recursive: true })
+  const { worker, calls, host } = await mountSessionWorker({
+    hostResults: {
+      'workspace.list': {
+        workspaces: [
+          {
+            id: 'w-plugin',
+            kind: 'worktree',
+            name: 'master',
+            projectId: 'p-plugin',
+            project: 'orca-git-graph-plugin',
+            path: pluginDir,
+            branch: 'refs/heads/master',
+            hostId: 'local',
+            status: { state: 'working', unread: false, terminalCount: 1, lastActivityAt: NOW - 60 * 1000 }
+          },
+          {
+            id: 'w-recent',
+            kind: 'worktree',
+            name: 'main',
+            projectId: 'p-recent',
+            project: 'recent-local',
+            path: recentDir,
+            branch: 'refs/heads/main',
+            hostId: 'local',
+            status: { state: 'inactive', unread: false, terminalCount: 0, lastActivityAt: NOW - 2 * HOUR }
+          },
+          {
+            id: 'w-neutral',
+            kind: 'worktree',
+            name: 'main',
+            projectId: 'p-neutral',
+            project: 'neutral-local',
+            path: neutralDir,
+            branch: 'refs/heads/main',
+            hostId: 'local',
+            status: { state: 'inactive', unread: false, terminalCount: 0, lastActivityAt: NOW - 20 * HOUR }
+          },
+          {
+            id: 'folder:bot-2',
+            kind: 'folder',
+            name: 'architectBot',
+            path: bot2,
+            branch: null,
+            hostId: null,
+            status: { state: 'working', unread: false, terminalCount: 1, lastActivityAt: NOW - 60 * 1000 }
+          }
+        ],
+        truncated: false
+      },
+      'project.list': {
+        projects: [
+          { id: 'p-plugin', name: 'orca-git-graph-plugin', kind: 'git', hostId: 'local', path: pluginDir },
+          { id: 'p-recent', name: 'recent-local', kind: 'git', hostId: 'local', path: recentDir },
+          { id: 'p-neutral', name: 'neutral-local', kind: 'git', hostId: 'local', path: neutralDir }
+        ],
+        truncated: false
+      },
+      'workspace.readContext': {
+        workspaceId: 'folder:00000000-0000-4000-8000-000000000003',
+        branch: '',
+        displayName: 'bugTriage',
+        terminals: []
+      }
+    },
+    settings: remoteSettings(),
+    probe: makeProbe({}),
+    fixture
+  })
+  const graph = await worker.request('graph.open', {
+    workspaceId: sampleRepo_ID,
+    repoKey: `${HOST_KEY}::${BASE}/sample-repo/.git`,
+    repoName: 'sample-repo',
+    hostId: HOST_ID,
+    path: fixture.viewLogicPath,
+    branch: 'develop'
+  })
+  assert.equal(graph.opened, true)
+  assert.equal(graph.bridged, true)
+  assert.equal(graph.visible, true)
+  assert.equal(graph.bridgeWorkspaceId, 'w-neutral')
+  assert.equal(calls.writeGraph.length, 0)
+  const opens = host.callsOf('workspace.open') as { workspaceId: string }[]
+  assert.ok(opens.length > 0)
+  assert.ok(opens.every((call) => call.workspaceId === 'w-neutral'))
+  assert.equal(opens.some((call) => call.workspaceId === 'w-plugin'), false, 'plugin dev workspace is never selected')
+  assert.equal(opens.some((call) => call.workspaceId === 'w-recent'), false, 'recent local workspace is not chosen by recency')
+  assert.equal(opens.some((call) => call.workspaceId === 'folder:bot-2'), false)
+  assert.equal(fs.existsSync(path.join(neutralDir, '.orca-git-graph', 'preview.orcg')), true)
+  assert.equal(fs.existsSync(path.join(pluginDir, '.orca-git-graph')), false)
+  assert.equal(fs.existsSync(path.join(recentDir, '.orca-git-graph')), false)
+  assert.equal(fs.existsSync(path.join(bot2, '.orca-git-graph')), false)
+})
+
 const GROUP_NAME = 'Sample Build Group'
 const GROUP_HOME = '/srv/dev/.orca/bots/group-bot'
 const GROUP_HOME_ID = 'folder:group-home'
 const GROUP_ORCA_ROOT = '/srv/dev/orca/workspaces'
 const GROUP_APP_MASTER = `${BASE}/sample-app`
-const GROUP_APP_T5 = `${GROUP_ORCA_ROOT}/sample-app/t5-release`
-const GROUP_APP_T7 = `${GROUP_ORCA_ROOT}/sample-app/t7-test`
+const GROUP_APP_T5 = `${GROUP_ORCA_ROOT}/sample-app/t5-release/sample-app`
+const GROUP_APP_T7 = `${GROUP_ORCA_ROOT}/sample-app/t7-test/sample-app`
+const GROUP_BOARD_T5 = `${GROUP_ORCA_ROOT}/sample-app/t5-release/sample-board`
+const GROUP_OWNED_OLD = `${GROUP_ORCA_ROOT}/sample-owned/old`
 const GROUP_HELPER_T1 = `${GROUP_ORCA_ROOT}/sample-helper/t1-upgrade`
 const GROUP_OLD_PATH = `${GROUP_ORCA_ROOT}/sample-old/old`
 const MIN = 60 * 1000
@@ -1790,8 +1896,31 @@ function makeGroupProbe(options: { withCodeWorktrees?: boolean; withMembers?: bo
         displayName: 'old-branch',
         branch: 'refs/heads/old',
         bot: 'builder-a',
+        botOwnerOriginChatId: 'bot-unrelated-chat',
         lineageParentKey: 'folder:builder-a-home',
         lastActivityAt: NOW - 150 * HOUR
+      },
+      {
+        worktreeId: 'row-board-t5',
+        path: GROUP_BOARD_T5,
+        workspaceKind: 'git',
+        repo: 'sample-board',
+        displayName: 'feature/t5-release',
+        branch: 'refs/heads/feature/t5-release',
+        lastActivityAt: 0,
+        agents: []
+      },
+      {
+        worktreeId: 'row-owned-old',
+        path: GROUP_OWNED_OLD,
+        workspaceKind: 'git',
+        repo: 'sample-owned',
+        displayName: 'old-branch',
+        branch: 'refs/heads/old',
+        bot: 'builder-a',
+        botOwnerOriginChatId: 'bot-group-member-a',
+        lineageParentKey: 'folder:builder-a-home',
+        lastActivityAt: NOW - 200 * HOUR
       }
     )
   }
@@ -1850,17 +1979,23 @@ function makeGroupFixture() {
   })
   const appCanonical = `${BASE}/sample-app/.git`
   const helperCanonical = `${BASE}/sample-helper/.git`
+  const boardCanonical = `${BASE}/sample-board/.git`
+  const ownedCanonical = `${BASE}/sample-owned/.git`
   fixture.oldEntries = [
     entry(GROUP_APP_MASTER, 'sample-app', appCanonical, false, GROUP_APP_MASTER),
     entry(GROUP_APP_T5, 'sample-app', appCanonical, true, GROUP_APP_T5),
     entry(GROUP_APP_T7, 'sample-app', appCanonical, true, GROUP_APP_T7),
-    entry(GROUP_HELPER_T1, 'sample-helper', helperCanonical, false, GROUP_HELPER_T1)
+    entry(GROUP_HELPER_T1, 'sample-helper', helperCanonical, false, GROUP_HELPER_T1),
+    entry(GROUP_BOARD_T5, 'sample-board', boardCanonical, true, GROUP_BOARD_T5),
+    entry(GROUP_OWNED_OLD, 'sample-owned', ownedCanonical, true, GROUP_OWNED_OLD)
   ]
   fixture.statuses = [
     statusFor(GROUP_APP_MASTER, { branch: 'main', total: 0 }),
     statusFor(GROUP_APP_T5, { branch: 'release', staged: 1, untracked: 1, total: 2 }),
     statusFor(GROUP_APP_T7, { branch: 'test', unstaged: 1, total: 1 }),
-    statusFor(GROUP_HELPER_T1, { branch: 'upgrade', total: 0 })
+    statusFor(GROUP_HELPER_T1, { branch: 'upgrade', total: 0 }),
+    statusFor(GROUP_BOARD_T5, { branch: 'feature/t5-release', total: 0 }),
+    statusFor(GROUP_OWNED_OLD, { branch: 'old', total: 0 })
   ]
   return fixture
 }
@@ -2001,8 +2136,31 @@ test('active bot group chat overrides stale unrelated local focus and shows only
           displayName: 'old-branch',
           branch: 'refs/heads/old',
           bot: 'builder-a',
+          botOwnerOriginChatId: 'bot-unrelated-chat',
           lineageParentKey: 'folder:builder-a-home',
           lastActivityAt: NOW - 150 * HOUR
+        },
+        {
+          worktreeId: 'row-board-t5',
+          path: GROUP_BOARD_T5,
+          workspaceKind: 'git',
+          repo: 'sample-board',
+          displayName: 'feature/t5-release',
+          branch: 'refs/heads/feature/t5-release',
+          lastActivityAt: 0,
+          agents: []
+        },
+        {
+          worktreeId: 'row-owned-old',
+          path: GROUP_OWNED_OLD,
+          workspaceKind: 'git',
+          repo: 'sample-owned',
+          displayName: 'old-branch',
+          branch: 'refs/heads/old',
+          bot: 'builder-a',
+          botOwnerOriginChatId: 'bot-group-member-a',
+          lineageParentKey: 'folder:builder-a-home',
+          lastActivityAt: NOW - 200 * HOUR
         }
       ],
       remoteChats: {
@@ -2033,7 +2191,7 @@ test('active bot group chat overrides stale unrelated local focus and shows only
   assert.equal(meta.scope, 'session')
   assert.match(meta.scopeLabel ?? '', /群聊 · Sample Build Group/)
   assert.match(meta.scopeLabel ?? '', /remote-server/)
-  assert.deepEqual(meta.repos.map((repo) => repo.name).sort(), ['sample-app', 'sample-helper'])
+  assert.deepEqual(meta.repos.map((repo) => repo.name).sort(), ['sample-app', 'sample-board', 'sample-helper', 'sample-owned'])
   assert.equal(meta.repos.some((repo) => repo.name === 'sample-local-repo'), false, 'unrelated local repo is not used')
   assert.equal(meta.repos.some((repo) => /bots/i.test(repo.name)), false, 'group/bot home is never a repo')
   const appRepo = meta.repos.find((repo) => repo.name === 'sample-app')!
@@ -2045,6 +2203,11 @@ test('active bot group chat overrides stale unrelated local focus and shows only
   assert.equal(appRepo.worktrees.every((wt) => wt.workspaceKnown === true), true)
   assert.ok(appRepo.worktrees.some((wt) => wt.id === 'row-app-t5'))
   assert.ok(appRepo.worktrees.some((wt) => wt.id === 'row-app-t7'))
+  const boardRepo = meta.repos.find((repo) => repo.name === 'sample-board')!
+  assert.ok(boardRepo.worktrees.some((wt) => wt.id === 'row-board-t5' && wt.workspaceKnown === true))
+  const ownedRepo = meta.repos.find((repo) => repo.name === 'sample-owned')!
+  assert.ok(ownedRepo.worktrees.some((wt) => wt.id === 'row-owned-old' && wt.workspaceKnown === true))
+  assert.equal(meta.repos.some((repo) => repo.name === 'sample-old'), false, 'unrelated old repo stays excluded')
   assert.equal(meta.otherDirtyRepos?.length ?? 0, 0)
   assert.equal(meta.otherRecentRepos?.length ?? 0, 0)
   const groupChoice = (meta.sessionChoices ?? []).find((choice) => choice.kind === 'group-chat')
@@ -2057,7 +2220,7 @@ test('active bot group chat overrides stale unrelated local focus and shows only
   )
   assert.equal(calls.discovery.length, 1)
   const roots = (calls.discovery[0].roots ?? []).slice().sort()
-  assert.deepEqual(roots, [GROUP_APP_MASTER, GROUP_APP_T5, GROUP_APP_T7, GROUP_HELPER_T1].sort())
+  assert.deepEqual(roots, [GROUP_APP_MASTER, GROUP_APP_T5, GROUP_APP_T7, GROUP_BOARD_T5, GROUP_HELPER_T1, GROUP_OWNED_OLD].sort())
   assert.equal(roots.includes(GROUP_HOME), false)
   assert.equal(roots.some((root) => root.includes('/.orca/bots/')), false)
   assert.equal(roots.includes(GROUP_OLD_PATH), false)
@@ -2087,7 +2250,7 @@ test('focused group home and explicit group picker selection resolve group repos
   })
   const focused = await worker.request('meta.workspaces')
   assert.match(focused.scopeLabel ?? '', /群聊 · Sample Build Group/)
-  assert.deepEqual(focused.repos.map((repo) => repo.name).sort(), ['sample-app', 'sample-helper'])
+  assert.deepEqual(focused.repos.map((repo) => repo.name).sort(), ['sample-app', 'sample-board', 'sample-helper', 'sample-owned'])
   assert.equal(focused.focusedWorkspaceId, GROUP_HOME_ID)
   assert.ok(focused.repos.every((repo) => repo.worktrees.every((wt) => wt.id !== GROUP_HOME_ID)))
 
@@ -2096,7 +2259,7 @@ test('focused group home and explicit group picker selection resolve group repos
   })
   assert.equal(selected.selectedSessionKey, `group:${HOST_KEY}:${encodeURIComponent(GROUP_NAME)}`)
   assert.match(selected.scopeLabel ?? '', /群聊 · Sample Build Group/)
-  assert.deepEqual(selected.repos.map((repo) => repo.name).sort(), ['sample-app', 'sample-helper'])
+  assert.deepEqual(selected.repos.map((repo) => repo.name).sort(), ['sample-app', 'sample-board', 'sample-helper', 'sample-owned'])
 
   // Group with members but no member code worktrees: explicit empty group result + hint, never unrelated local fallback.
   const emptyFixture = makeGroupFixture()
@@ -2171,5 +2334,125 @@ test('group chat focus respects a newer focused local workspace and keeps inacti
     sessionKey: `group:${HOST_KEY}:${encodeURIComponent(GROUP_NAME)}`
   })
   assert.match(selected.scopeLabel ?? '', /群聊 · Sample Build Group/)
-  assert.deepEqual(selected.repos.map((repo) => repo.name).sort(), ['sample-app', 'sample-helper'])
+  assert.deepEqual(selected.repos.map((repo) => repo.name).sort(), ['sample-app', 'sample-board', 'sample-helper', 'sample-owned'])
+})
+
+test('group scope View Git Graph opens through a neutral bridge host without selecting the plugin dev workspace or changing group scope', async () => {
+  const fixture = makeGroupFixture()
+  const pluginDir = tmpDir('gitgraph-plugin-group-')
+  initRepo(pluginDir)
+  const neutralDir = tmpDir('gitgraph-neutral-group-')
+  initRepo(neutralDir)
+  const groupKey = `group:${HOST_KEY}:${encodeURIComponent(GROUP_NAME)}`
+  const { worker, calls, host } = await mountSessionWorker({
+    hostResults: {
+      'workspace.list': {
+        workspaces: [
+          {
+            id: 'w-plugin',
+            kind: 'worktree',
+            name: 'master',
+            projectId: 'p-plugin',
+            project: 'orca-git-graph-plugin',
+            path: pluginDir,
+            branch: 'refs/heads/master',
+            hostId: 'local',
+            status: { state: 'working', unread: false, terminalCount: 1, lastActivityAt: NOW - 30 * 1000 }
+          },
+          {
+            id: 'w-neutral',
+            kind: 'worktree',
+            name: 'main',
+            projectId: 'p-neutral',
+            project: 'neutral-local',
+            path: neutralDir,
+            branch: 'refs/heads/main',
+            hostId: 'local',
+            status: { state: 'inactive', unread: false, terminalCount: 0, lastActivityAt: NOW - 30 * HOUR }
+          }
+        ],
+        truncated: false
+      },
+      'project.list': {
+        projects: [
+          { id: 'p-plugin', name: 'orca-git-graph-plugin', kind: 'git', hostId: 'local', path: pluginDir },
+          { id: 'p-neutral', name: 'neutral-local', kind: 'git', hostId: 'local', path: neutralDir }
+        ],
+        truncated: false
+      },
+      'workspace.readContext': {
+        workspaceId: GROUP_HOME_ID,
+        branch: '',
+        displayName: GROUP_NAME,
+        terminals: []
+      }
+    },
+    settings: groupRemoteSettings(),
+    probe: makeGroupProbe(),
+    fixture
+  })
+  const meta = await worker.request('meta.workspaces', { sessionKey: groupKey })
+  assert.match(meta.scopeLabel ?? '', /群聊 · Sample Build Group/)
+  assert.deepEqual(meta.repos.map((repo) => repo.name).sort(), ['sample-app', 'sample-board', 'sample-helper', 'sample-owned'])
+  const boardRepo = meta.repos.find((repo) => repo.name === 'sample-board')!
+  const wt = boardRepo.worktrees[0]
+  const opened = await worker.request('graph.open', {
+    workspaceId: wt.id,
+    repoKey: boardRepo.key,
+    repoName: boardRepo.name,
+    hostId: wt.hostId,
+    path: wt.path,
+    branch: wt.branch
+  })
+  assert.equal(opened.opened, true)
+  assert.equal(opened.bridged, true)
+  assert.equal(opened.visible, true)
+  assert.equal(opened.bridgeWorkspaceId, 'w-neutral')
+  assert.equal(calls.writeGraph.length, 0, 'remote graph metadata is not written when bridging')
+  const opens = host.callsOf('workspace.open') as { workspaceId: string }[]
+  assert.ok(opens.length > 0)
+  assert.ok(opens.every((call) => call.workspaceId === 'w-neutral'))
+  assert.equal(opens.some((call) => call.workspaceId === 'w-plugin'), false)
+  assert.equal(fs.existsSync(path.join(neutralDir, '.orca-git-graph', 'preview.orcg')), true)
+  assert.equal(fs.existsSync(path.join(pluginDir, '.orca-git-graph')), false)
+  const metaAfter = await worker.request('meta.workspaces', { sessionKey: groupKey })
+  assert.equal(metaAfter.scopeLabel, meta.scopeLabel)
+  assert.deepEqual(metaAfter.repos.map((repo) => repo.name).sort(), ['sample-app', 'sample-board', 'sample-helper', 'sample-owned'])
+  assert.equal(metaAfter.repos.some((repo) => repo.name === 'orca-git-graph-plugin'), false)
+})
+
+test('CLI worktree ps parser keeps botOwner origin chat id for group-owned worktrees', async () => {
+  const { createOrcaCliProbe } = await import('./adapters/session-inventory/orca-cli')
+  const probe = createOrcaCliProbe({
+    runner: async () => ({
+      ok: true,
+      stdout: JSON.stringify({
+        ok: true,
+        result: {
+          worktrees: [
+            {
+              worktreeId: 'repo-id::/srv/dev/orca/workspaces/sample-app/t5-release/sample-app',
+              path: '/srv/dev/orca/workspaces/sample-app/t5-release/sample-app',
+              workspaceKind: 'git',
+              repo: 'sample-app',
+              displayName: 't5-release',
+              branch: 'refs/heads/sample/t5-release',
+              bot: 'builder-a',
+              botOwner: { originChatSessionId: 'bot-group-member-a' },
+              lastActivityAt: 0,
+              status: 'inactive',
+              agents: []
+            }
+          ]
+        }
+      }),
+      stderr: ''
+    }),
+    env: {}
+  })
+  const result = await probe.worktreePs('env-1')
+  assert.equal(result.ok, true)
+  assert.equal(result.items.length, 1)
+  assert.equal(result.items[0].botOwnerOriginChatId, 'bot-group-member-a')
+  assert.equal(result.items[0].displayName, 't5-release')
 })

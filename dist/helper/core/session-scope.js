@@ -324,6 +324,38 @@ function isGroupRowRecentlyActive(row, now) {
     const activity = numeric(row.lastActivityAt);
     return activity > 0 && now > 0 && activity >= now - GROUP_MEMBER_RECENT_MS;
 }
+function parentSessionDirectory(value) {
+    const normalized = normalizeSessionPath(value);
+    const index = normalized.lastIndexOf('/');
+    if (index <= 0)
+        return '/';
+    return normalized.slice(0, index);
+}
+function taskFolderRootForRow(row) {
+    if (!row || !row.path)
+        return null;
+    const rowPath = normalizeSessionPath(row.path);
+    const parent = parentSessionDirectory(rowPath);
+    if (!parent || parent === '/' || parent === rowPath)
+        return null;
+    if (isAnchorPath(parent) || isBotHomePath(parent))
+        return null;
+    const parentName = pathBasename(parent);
+    const memberName = pathBasename(rowPath);
+    const display = trimString(row.displayName);
+    // Multi-repo task folders (for example
+    // <workspaces>/task/sample-release/sample-repo) place each member repo in a
+    // sibling directory and expose the task folder name as the member worktree's
+    // displayName. Every repo worktree inside that task folder belongs to the same
+    // session/task even when it has no bot owner or activity timestamp.
+    if (display &&
+        parentName &&
+        display.toLowerCase() === parentName.toLowerCase() &&
+        memberName.toLowerCase() !== display.toLowerCase()) {
+        return parent;
+    }
+    return null;
+}
 function agentIsRunning(agent) {
     const state = (agent.state ?? '').toLowerCase();
     return state === 'working' || state === 'blocked' || state === 'waiting';
@@ -393,6 +425,8 @@ function buildSessionChoices(inventories, extraScopeRoots = [], mappings = [], o
         for (const draft of groupDrafts.values()) {
             const memberBots = [...draft.memberBots].sort((a, b) => a.localeCompare(b));
             const memberBotRows = rows.filter((row) => memberBots.includes(trimString(row.bot)));
+            const memberChats = [...draft.chatsByBot.values()].flat();
+            const groupChatIds = new Set(memberChats.map((chat) => chat.id).filter(Boolean));
             const selectedRowMap = new Map();
             for (const draftItems of draft.workItemsByBot.values()) {
                 for (const item of draftItems) {
@@ -406,14 +440,37 @@ function buildSessionChoices(inventories, extraScopeRoots = [], mappings = [], o
                 }
             }
             for (const row of memberBotRows) {
-                if (isGroupRowRecentlyActive(row, now))
+                const originChatId = trimString(row.botOwnerOriginChatId);
+                const ownedByGroupChat = Boolean(originChatId && groupChatIds.has(originChatId));
+                if (isGroupRowRecentlyActive(row, now) || ownedByGroupChat) {
                     selectedRowMap.set(row.worktreeId, row);
+                }
+            }
+            const taskRoots = new Set();
+            for (const row of selectedRowMap.values()) {
+                const taskRoot = taskFolderRootForRow(row);
+                if (taskRoot)
+                    taskRoots.add(taskRoot);
+            }
+            if (taskRoots.size > 0) {
+                for (const row of rows) {
+                    if (row.botHome || isAnchorPath(row.path))
+                        continue;
+                    const rowKind = trimString(row.workspaceKind).toLowerCase();
+                    if (rowKind && rowKind !== 'git' && !trimString(row.repo))
+                        continue;
+                    const rowPath = normalizeSessionPath(row.path);
+                    for (const taskRoot of taskRoots) {
+                        if (sessionPathInside(rowPath, taskRoot) && !sessionPathEquals(rowPath, taskRoot)) {
+                            selectedRowMap.set(row.worktreeId, row);
+                            break;
+                        }
+                    }
+                }
             }
             const selectedRows = [...selectedRowMap.values()];
             const paths = uniquePaths(selectedRows.map((row) => row.path));
             const home = draft.homeRow;
-            const memberChats = [...draft.chatsByBot.values()].flat();
-            const groupChatIds = new Set(memberChats.map((chat) => chat.id).filter(Boolean));
             const groupAgents = host.agents.filter((agent) => Boolean(agent.orcaSessionId && groupChatIds.has(agent.orcaSessionId)) ||
                 memberBots.includes(trimString(agent.workspace)));
             const groupItems = [...draft.workItemsByBot.values()].flat();

@@ -119,6 +119,7 @@ import type { HelperGitOpInput } from './core/helper-protocol'
 import * as nodeFs from 'node:fs'
 import * as nodeOs from 'node:os'
 import * as nodePath from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { randomUUID } from 'node:crypto'
 
 function errorMessage(error: unknown): string {
@@ -994,6 +995,51 @@ export default function activate(orca: OrcaWorkerApi, deps: RemoteWorkerDeps = {
     })
   }
 
+  const pluginWorkspaceRoot = (() => {
+    try {
+      if (typeof import.meta !== 'undefined' && typeof import.meta.url === 'string' && import.meta.url) {
+        const root = nodePath.dirname(nodePath.dirname(fileURLToPath(import.meta.url)))
+        return toPosixPath(localRealpath(root) ?? root).replace(/\/+$/, '').toLowerCase()
+      }
+    } catch {
+      /* source location is optional in some test harnesses */
+    }
+    return ''
+  })()
+  const pluginWorkspaceName = (() => {
+    if (!pluginWorkspaceRoot) return ''
+    try {
+      const parsed = JSON.parse(nodeFs.readFileSync(nodePath.join(pluginWorkspaceRoot, 'package.json'), 'utf8')) as {
+        name?: unknown
+      }
+      return typeof parsed.name === 'string' ? parsed.name.trim() : ''
+    } catch {
+      return ''
+    }
+  })()
+
+  function workspaceLooksLikePluginRepo(row: WorkspaceRow): boolean {
+    const rowPath = toPosixPath(localRealpath(row.path) ?? row.path).replace(/\/+$/, '').toLowerCase()
+    if (pluginWorkspaceRoot && rowPath) {
+      if (
+        rowPath === pluginWorkspaceRoot ||
+        rowPath.startsWith(pluginWorkspaceRoot + '/') ||
+        pluginWorkspaceRoot.startsWith(rowPath + '/')
+      ) {
+        return true
+      }
+    }
+    if (!pluginWorkspaceName) return false
+    const hints = [row.project, row.name, nodePath.basename(row.path.replace(/\\/g, '/'))]
+    return hints.some((hint) => typeof hint === 'string' && hint.toLowerCase() === pluginWorkspaceName)
+  }
+
+  function isBusyLocalWorkspace(row: WorkspaceRow): boolean {
+    const state = row.status?.state
+    if (state === 'working' || state === 'permission') return true
+    return typeof row.status?.terminalCount === 'number' && row.status.terminalCount > 0
+  }
+
   /**
    * Picks the local workspace that hosts a bridged remote Graph/Diff descriptor
    * when the focused workspace cannot host it remotely.
@@ -1033,10 +1079,17 @@ export default function activate(orca: OrcaWorkerApi, deps: RemoteWorkerDeps = {
         if (activeBotHome) return { ok: true, host: bridgeHostFromRow(activeBotHome, true) }
       }
       const nonBotRows = localRows.filter((row) => !isBotHomePath(row.path))
-      const ranked = [...nonBotRows].sort((left, right) => {
+      // Never hijack the window into the plugin's own development workspace
+      // (or an arbitrarily busy local workspace); a dormant neutral workspace
+      // is a safer bridge host than the most recently active one.
+      const nonPluginRows = nonBotRows.filter((row) => !workspaceLooksLikePluginRepo(row))
+      const idleRows = nonPluginRows.filter((row) => !isBusyLocalWorkspace(row))
+      const hostPool = idleRows.length > 0 ? idleRows : nonPluginRows
+      const ranked = [...hostPool].sort((left, right) => {
         const leftTime = left.status?.lastActivityAt ?? 0
         const rightTime = right.status?.lastActivityAt ?? 0
-        return rightTime - leftTime
+        if (leftTime !== rightTime) return leftTime - rightTime
+        return left.path.localeCompare(right.path)
       })
       const projectHint = focusedRemote
         ? (focusedRemote.path.replace(/\\/g, '/').replace(/\/+$/, '').split('/').pop() ?? '')
@@ -1052,7 +1105,7 @@ export default function activate(orca: OrcaWorkerApi, deps: RemoteWorkerDeps = {
         return {
           ok: false,
           reason:
-            'No appropriate local workspace is available to host the remote Graph/Diff tab in the current window; focus a local workspace first.'
+            'No appropriate neutral local workspace is available to host the remote Graph/Diff tab in the current window; focus a local workspace first.'
         }
       }
       return { ok: true, host: bridgeHostFromRow(chosen, true) }

@@ -1916,3 +1916,279 @@ test('Source Control repo and nested repo rows omit row-level Remote helper/host
     assert.ok(row.querySelector('.actions .repo-graph-btn'), 'repo action button remains aligned')
   }
 })
+
+test('Source Control pins the resolved group/session scope when opening Git Graph and ignores focus-induced flips', async () => {
+  const groupKey = 'group:host-key:Sample%20Build%20Group'
+  const remoteHost = 'runtime:env-1'
+  const remoteRepo = (name: string, id: string, key: string) => ({
+    key,
+    projectId: name,
+    name,
+    hostId: remoteHost,
+    hostLabel: 'remote-server',
+    path: `/srv/dev/workspace/${name}`,
+    totalChanges: 0,
+    branchSummary: 'develop',
+    relevance: 'session',
+    main: null,
+    worktrees: [
+      {
+        id,
+        name: 'develop',
+        path: `/srv/dev/workspace/${name}`,
+        branch: 'develop',
+        isMain: true,
+        isActive: false,
+        hostId: remoteHost,
+        state: null,
+        repoKey: key,
+        dirtyCount: 0,
+        counts: { staged: 0, unstaged: 0, untracked: 0, conflicted: 0, total: 0 },
+        workspaceKnown: true,
+        remoteDiscovered: true,
+        relevance: 'session',
+        autoExpand: false
+      }
+    ]
+  })
+  const localPluginRepo = {
+    key: 'local::plugin',
+    projectId: 'plugin',
+    name: 'orca-git-graph-plugin',
+    hostId: 'local',
+    path: 'C:/workspace/orca-git-graph-plugin',
+    totalChanges: 1,
+    branchSummary: 'master',
+    relevance: 'focused',
+    main: null,
+    worktrees: [
+      {
+        id: 'w-plugin',
+        name: 'master',
+        path: 'C:/workspace/orca-git-graph-plugin',
+        branch: 'master',
+        isMain: true,
+        isActive: true,
+        hostId: 'local',
+        state: null,
+        repoKey: 'local::plugin',
+        dirtyCount: 1,
+        counts: { staged: 0, unstaged: 1, untracked: 0, conflicted: 0, total: 1 },
+        workspaceKnown: true,
+        remoteDiscovered: false,
+        relevance: 'focused',
+        autoExpand: false
+      }
+    ]
+  }
+  const groupResponse = {
+    repos: [
+      remoteRepo('sample-app', 'w-app', 'host-key::/r/.git/sample-app'),
+      remoteRepo('sample-board', 'w-board', 'host-key::/r/.git/sample-board')
+    ],
+    focusedWorkspaceId: 'folder:group-home',
+    scope: 'session',
+    scopeLabel: '会话 · 群聊 · Sample Build Group · remote-server',
+    selectedSessionKey: groupKey,
+    sessionChoices: [
+      {
+        key: groupKey,
+        kind: 'group-chat',
+        hostKey: 'host-key',
+        hostId: remoteHost,
+        hostLabel: 'remote-server',
+        groupName: 'Sample Build Group',
+        label: 'remote-server · 群聊 · Sample Build Group'
+      }
+    ]
+  }
+  const pluginResponse = {
+    repos: [localPluginRepo],
+    focusedWorkspaceId: 'w-plugin',
+    scope: 'focused',
+    scopeLabel: '会话 · 本地',
+    selectedSessionKey: null,
+    sessionChoices: []
+  }
+  let focusFlipped = false
+  const graphRequests: any[] = []
+  const mock = createPanelMock({
+    handlers: {
+      'meta.workspaces': (input: any) => {
+        if (input && input.sessionKey === groupKey) return groupResponse
+        if (input && input.sessionKey) return groupResponse
+        return focusFlipped ? pluginResponse : groupResponse
+      },
+      'sc.data': (input: any) => ({ repoKey: input.repoKey, path: input.path, branch: 'develop', changes: [] }),
+      'graph.open': (input: any) => {
+        graphRequests.push(input)
+        focusFlipped = true
+        return {
+          opened: true,
+          bridged: true,
+          visible: true,
+          bridgeWorkspaceId: 'w-neutral',
+          path: '/srv/dev/neutral/.orca-git-graph/preview.orcg'
+        }
+      }
+    }
+  })
+  const { window, document } = loadPanel('panel.html', mock)
+  await waitFor(
+    () => document.querySelectorAll('.repo-row .repo-name').length === 2,
+    'group repos rendered'
+  )
+  assert.match(document.querySelector('.scope-btn .scope-value')?.textContent ?? '', /Sample Build Group/)
+  ;(document.querySelector('.repo-row .repo-graph-btn') as HTMLElement).click()
+  await waitFor(() => graphRequests.length === 1, 'graph.open requested')
+  await waitFor(
+    () => mock.storage.get('sourceControl.sessionKey') === groupKey,
+    'current session scope pinned to storage'
+  )
+  mock.calls.length = 0
+  // Simulate focus/workspace/meta events caused by graph.open bringing up a bridge host.
+  mock.emit('workspace.changed', {})
+  mock.emit('meta.changed', { follow: true })
+  window.dispatchEvent(new window.Event('focus'))
+  await sleep(120)
+  assert.deepEqual(
+    Array.from(document.querySelectorAll('.repo-row .repo-name')).map((node) => node.textContent),
+    ['sample-app', 'sample-board'],
+    'graph-open focus events do not flip the panel to the plugin/local workspace'
+  )
+  assert.match(document.querySelector('.scope-btn .scope-value')?.textContent ?? '', /Sample Build Group/)
+  const runtime = window.UINext.panelApp.getRuntime()
+  await runtime.refresh(true)
+  await waitFor(
+    () => document.querySelectorAll('.repo-row .repo-name').length === 2,
+    'group repos still rendered after refresh'
+  )
+  assert.deepEqual(
+    Array.from(document.querySelectorAll('.repo-row .repo-name')).map((node) => node.textContent),
+    ['sample-app', 'sample-board']
+  )
+  assert.equal(
+    mock.calls.some((call) => call.name === 'meta.workspaces' && call.input?.sessionKey),
+    true,
+    'scope refreshes request the pinned explicit session key'
+  )
+  assert.equal(document.body.textContent?.includes('orca-git-graph-plugin') ?? false, false)
+})
+
+test('Source Control explicit session scope survives Git Graph open and workspace/focus events', async () => {
+  const groupKey = 'group:host-key:Sample%20Build%20Group'
+  const groupRepo = {
+    key: 'host-key::/r/.git/sample-app',
+    projectId: 'sample-app',
+    name: 'sample-app',
+    hostId: 'runtime:env-1',
+    hostLabel: 'remote-server',
+    path: '/srv/dev/workspace/sample-app',
+    totalChanges: 0,
+    branchSummary: 'develop',
+    relevance: 'session',
+    main: null,
+    worktrees: [
+      {
+        id: 'w-app',
+        name: 'develop',
+        path: '/srv/dev/workspace/sample-app',
+        branch: 'develop',
+        isMain: true,
+        isActive: false,
+        hostId: 'runtime:env-1',
+        state: null,
+        repoKey: 'host-key::/r/.git/sample-app',
+        dirtyCount: 0,
+        counts: { staged: 0, unstaged: 0, untracked: 0, conflicted: 0, total: 0 },
+        workspaceKnown: true,
+        remoteDiscovered: true,
+        relevance: 'session',
+        autoExpand: false
+      }
+    ]
+  }
+  const pluginRepo = {
+    key: 'local::plugin',
+    projectId: 'plugin',
+    name: 'orca-git-graph-plugin',
+    hostId: 'local',
+    path: 'C:/workspace/orca-git-graph-plugin',
+    totalChanges: 1,
+    branchSummary: 'master',
+    relevance: 'focused',
+    main: null,
+    worktrees: [
+      {
+        id: 'w-plugin',
+        name: 'master',
+        path: 'C:/workspace/orca-git-graph-plugin',
+        branch: 'master',
+        isMain: true,
+        isActive: true,
+        hostId: 'local',
+        state: null,
+        repoKey: 'local::plugin',
+        dirtyCount: 1,
+        counts: { staged: 0, unstaged: 1, untracked: 0, conflicted: 0, total: 1 },
+        workspaceKnown: true,
+        remoteDiscovered: false,
+        relevance: 'focused',
+        autoExpand: false
+      }
+    ]
+  }
+  let flipped = false
+  const mock = createPanelMock({
+    storage: { 'sourceControl.sessionKey': groupKey },
+    handlers: {
+      'meta.workspaces': (input: any) => {
+        if (input?.sessionKey === groupKey) {
+          return {
+            repos: [groupRepo],
+            focusedWorkspaceId: 'folder:group-home',
+            scope: 'session',
+            scopeLabel: '会话 · 群聊 · Sample Build Group · remote-server',
+            selectedSessionKey: groupKey,
+            sessionChoices: []
+          }
+        }
+        return {
+          repos: [pluginRepo],
+          focusedWorkspaceId: 'w-plugin',
+          scope: 'focused',
+          scopeLabel: '会话 · 本地',
+          selectedSessionKey: null,
+          sessionChoices: []
+        }
+      },
+      'sc.data': (input: any) => ({ repoKey: input.repoKey, path: input.path, branch: 'develop', changes: [] }),
+      'graph.open': () => {
+        flipped = true
+        return { opened: true, bridged: true, visible: true, bridgeWorkspaceId: 'w-neutral' }
+      }
+    }
+  })
+  const { window, document } = loadPanel('panel.html', mock)
+  await waitFor(
+    () => Array.from(document.querySelectorAll('.repo-row .repo-name')).some((node) => node.textContent === 'sample-app'),
+    'explicit group repo rendered'
+  )
+  ;(document.querySelector('.repo-row .repo-graph-btn') as HTMLElement).click()
+  await waitFor(() => flipped, 'graph opened')
+  mock.emit('workspace.changed', {})
+  mock.emit('meta.changed', { follow: true })
+  window.dispatchEvent(new window.Event('focus'))
+  await waitFor(
+    () => {
+      const names = Array.from(document.querySelectorAll('.repo-row .repo-name')).map((node) => node.textContent)
+      return names.length === 1 && names[0] === 'sample-app'
+    },
+    'explicit group scope preserved after focus events'
+  )
+  assert.match(document.querySelector('.scope-btn .scope-value')?.textContent ?? '', /Sample Build Group/)
+  assert.equal(document.body.textContent?.includes('orca-git-graph-plugin') ?? false, false)
+  const metaCalls = mock.calls.filter((call) => call.name === 'meta.workspaces')
+  assert.ok(metaCalls.length > 0)
+  assert.ok(metaCalls.every((call) => call.input?.sessionKey === groupKey), 'all focus refreshes keep the explicit session key')
+})

@@ -4,7 +4,56 @@ VSCode-style **Source Control** and **Git Graph** for Orca worktrees, with a
 source-first Git Diff editor, local/remote helpers, SSH authentication options and
 automatic remote helper deployment.
 
-## Install and build
+## Install
+
+```sh
+orca plugin install ntmyHugh/orca-git-graph-plugin
+```
+
+Orca shows the plugin's permission fingerprint during installation; approve it with
+`--approve <fingerprint>` as prompted. After installing/enabling the plugin, open the
+**Source Control** panel from Orca's right sidebar or run **Git Graph: Open for Current
+Workspace**.
+
+## Update
+
+```sh
+orca plugin update ntmyHugh.git-graph   # plugin key as shown by `orca plugin list`
+# or update all installed plugins:
+orca plugin update --all
+```
+
+Branch installs move to the newest `main` commit, tag installs move to the newest
+version tag, and commit pins stay pinned. If an update adds permissions, Orca may ask
+for `--approve <fingerprint>`. Orca reloads the updated plugin afterward. Remote
+helpers are updated from **Remote Mapping Settings** via **Auto-deploy helper** (on
+mapping Save when enabled) or the **Deploy helper** button; the manual
+`npm run build:helper` + `scp -r dist/helper` fallback is documented in
+[docs/remote-helper.md](docs/remote-helper.md). There is no built-in plugin
+self-updater—use Orca's plugin update command or the CLI manually.
+
+## Release notes — v0.1.1
+
+- **Session and bot group-chat scope**: resolves member bots, group work items,
+  group-created worktrees and multi-repo task-folder sibling repositories (including
+  the 4th nested task-folder repo); group/bot homes remain anchors only, unrelated
+  local repos and stale member worktrees stay excluded, and the scope picker shows a
+  clear `<host> · 群聊 · <group name>` choice.
+- **Source Control panel**: removed the redundant per-row `Remote helper (SSH)` and
+  host/environment badges (nested repo rows included) while keeping the Scope-bar host
+  label and worktree helper notice/error guidance; added a scanning/loading state on
+  initial load and workspace/focus switches, showing the empty state only after a
+  resolved empty scan and keeping load errors distinct.
+- **Git Graph and Git Diff**: opening Git Graph from a session/group/selected scope
+  keeps the current Source Control scope/list and avoids hijacking focus into the
+  plugin's own dev workspace; selected commit-row graph lane overlays no longer cover
+  branch lanes; diff/graph preview tab reuse settings and serialization apply across
+  workspaces and split groups.
+- **Remote helper**: SSH key/password configuration with write-only secrets, plus
+  automatic/one-click helper deployment with version/hash verification, backups and
+  manual fallback.
+
+## Build from source
 
 Requirements: Orca with plugin support and Node.js 20.6+ for plugin development.
 
@@ -15,9 +64,9 @@ orca plugin validate .
 orca plugin dev load .     # or: orca plugin install <folder-or-git-url>
 ```
 
-After installing/enabling the plugin, open the **Source Control** panel from Orca's
-right sidebar or run **Git Graph: Open for Current Workspace**. Local workspaces work
-without any remote configuration.
+For local development, load the plugin folder with `orca plugin dev load .`; the
+released install path is `orca plugin install ntmyHugh/orca-git-graph-plugin` above.
+Local workspaces work without any remote configuration.
 
 `node_modules/`, `.orca/` and `.orca-git-graph/` are development/runtime artifacts and
 are not part of the plugin's source distribution.
@@ -58,6 +107,9 @@ are not part of the plugin's source distribution.
   unrelated repos are excluded. A scope/session picker and persisted
   `sourceControl.sessionKey` / `sourceControl.scopeRoot` are provided; when no session
   mapping is available, local focused behavior is used. Group membership is inferred from
+  Member worktrees that Orca places inside a multi-repo task folder also include sibling
+  repo worktrees, and worktrees whose bot owner origin chat is a member group chat are
+  included regardless of age (unrelated stale member repos stay excluded).
   CLI inventory (no dedicated Orca group-chat plugin API): active-group detection is
   best-effort based on the group home anchor's live terminal, group chat/work item
   recency and member activity; explicit picker selection is always stable.
@@ -70,7 +122,11 @@ are not part of the plugin's source distribution.
   repo rows stay compact: row-level `Remote helper (SSH)` and host/environment badges are
   removed (nested repo rows included) while the Scope bar keeps the host label, expanded
   remote worktrees keep their Remote helper notice/error guidance, and Remote Mapping
-  Settings remains available.
+  Settings remains available. Opening Git Graph from a selected/session/group scope
+  pins that scope while the graph tab opens and bridges remote descriptors through a
+  neutral idle local host (never the plugin's own dev workspace by recency, bot homes
+  or unrelated active workspaces), so the Source Control scope/repository list does not
+  flip when focus changes.
 - **Remote mapped mode**: with an opt-in mapping, Source Control and Git Graph show a
   `Remote helper (SSH)` badge and the remote environment label. Session discovery uses
   typed read-only helper `repo.discover` + `status.batch` RPCs bounded to resolved scope
@@ -158,7 +214,7 @@ npm run build:graph-next  # Vite-build the live Git Graph editor to src/graph-ne
 npm run build             # all three builds
 orca plugin validate .    # validate manifest
 orca plugin check .       # validate + check custom editors/panels
-orca plugin test .        # Node test suite (268 tests / 19 files at time of writing)
+orca plugin test .        # Node test suite (273 tests / 19 files at time of writing)
 ```
 
 `orca plugin types .` regenerates typings in `.orca/types/`. Orca transpiles worker and

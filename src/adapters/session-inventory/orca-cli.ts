@@ -54,6 +54,7 @@ export interface OrcaWorktreeRow {
   branch?: string | null
   bot?: string | null
   botHome?: boolean
+  botOwnerOriginChatId?: string | null
   lineageParentKey?: string | null
   lastActivityAt?: number | null
   hasAttachedPty?: boolean
@@ -343,6 +344,7 @@ export function createOrcaCliProbe(options: OrcaCliProbeOptions = {}): OrcaCliPr
             const wtPath = clip(entry.path, 2048)
             if (!worktreeId || !wtPath) continue
             const lineage = entry.workspaceLineage as Record<string, unknown> | null | undefined
+            const botOwner = entry.botOwner as Record<string, unknown> | null | undefined
             const env = entry.environment as Record<string, unknown> | null | undefined
             const agentsRaw = Array.isArray(entry.agents) ? entry.agents : []
             const agents: OrcaWorktreeAgentRow[] = []
@@ -365,6 +367,9 @@ export function createOrcaCliProbe(options: OrcaCliProbeOptions = {}): OrcaCliPr
               branch: optionalClip(entry.branch, 512),
               bot: optionalClip(entry.bot, 256),
               botHome: entry.botHome === true,
+              botOwnerOriginChatId: botOwner
+                ? optionalClip(botOwner.originChatSessionId, 256)
+                : null,
               lineageParentKey: lineage ? optionalClip(lineage.parentWorkspaceKey, 2048) : null,
               lastActivityAt: finiteNumberOrNull(entry.lastActivityAt),
               hasAttachedPty: entry.hasAttachedPty === true,

@@ -608,8 +608,10 @@ const GROUP_MAPPING: SessionMappingInfo = {
   allowRoots: ['/srv/dev/workspace', '/srv/dev/orca/workspaces']
 }
 const GROUP_APP_MASTER = `${BASE_WORKSPACE}/sample-app`
-const GROUP_APP_T5 = '/srv/dev/orca/workspaces/sample-app/t5-release'
-const GROUP_APP_T7 = '/srv/dev/orca/workspaces/sample-app/t7-test'
+const GROUP_APP_T5 = '/srv/dev/orca/workspaces/sample-app/t5-release/sample-app'
+const GROUP_APP_T7 = '/srv/dev/orca/workspaces/sample-app/t7-test/sample-app'
+const GROUP_BOARD_T5 = '/srv/dev/orca/workspaces/sample-app/t5-release/sample-board'
+const GROUP_OWNED_OLD = '/srv/dev/orca/workspaces/sample-owned/old'
 const GROUP_HELPER_T1 = '/srv/dev/orca/workspaces/sample-helper/t1-upgrade'
 const GROUP_OLD_PATH = '/srv/dev/orca/workspaces/sample-old/old'
 
@@ -731,8 +733,33 @@ function groupInventory(options: {
         displayName: 'old-branch',
         branch: 'refs/heads/old',
         bot: 'builder-a',
+        botOwnerOriginChatId: 'bot-unrelated-chat',
         lineageParentKey: 'folder:builder-a-home',
         lastActivityAt: NOW - 150 * HOUR
+      },
+      {
+        hostKey: 'host-key-1',
+        worktreeId: 'row-board-t5',
+        path: GROUP_BOARD_T5,
+        workspaceKind: 'git',
+        repo: 'sample-board',
+        displayName: 'feature/t5-release',
+        branch: 'refs/heads/feature/t5-release',
+        lastActivityAt: 0,
+        agents: []
+      },
+      {
+        hostKey: 'host-key-1',
+        worktreeId: 'row-owned-old',
+        path: GROUP_OWNED_OLD,
+        workspaceKind: 'git',
+        repo: 'sample-owned',
+        displayName: 'old-branch',
+        branch: 'refs/heads/old',
+        bot: 'builder-a',
+        botOwnerOriginChatId: 'bot-group-member-a',
+        lineageParentKey: 'folder:builder-a-home',
+        lastActivityAt: NOW - 200 * HOUR
       }
     )
   }
@@ -839,12 +866,14 @@ test('bot group chat becomes one clear group scope choice using member worktrees
   const paths = group.activeWorktrees.slice().sort()
   assert.deepEqual(
     paths,
-    [GROUP_APP_MASTER, GROUP_APP_T5, GROUP_APP_T7, GROUP_HELPER_T1].sort(),
-    'only member worktrees and group work-item rows are in scope'
+    [GROUP_APP_MASTER, GROUP_APP_T5, GROUP_APP_T7, GROUP_BOARD_T5, GROUP_HELPER_T1, GROUP_OWNED_OLD].sort(),
+    'only member worktrees, group work-item rows, task-folder sibling repos and group-owned worktrees are in scope'
   )
   assert.equal(paths.includes(GROUP_HOME), false, 'group home is never a repo/scope root')
   assert.equal(paths.some((path) => isBotHomePath(path)), false, 'bot homes never scope roots')
   assert.equal(paths.includes(GROUP_OLD_PATH), false, 'stale member worktree outside group tasks is excluded')
+  assert.equal(paths.includes(GROUP_BOARD_T5), true, 'sibling repo in a group member task folder is included even with no bot/activity')
+  assert.equal(paths.includes(GROUP_OWNED_OLD), true, 'old worktree created by a group chat is included regardless of age')
   assert.equal(
     choices.some((choice) => choice.kind === 'bot-chat' && choice.chatTitle === GROUP_NAME),
     false,
@@ -869,6 +898,7 @@ test('focused group home id resolves to the group choice, not the anchor or an u
   assert.deepEqual(resolved.groupMembers, ['builder-a', 'builder-b', 'reviewer'])
   assert.equal(resolved.scopeRoots.includes(GROUP_HOME), false)
   assert.equal(resolved.activeWorktrees.slice().sort().includes(GROUP_APP_T7), true)
+  assert.equal(resolved.activeWorktrees.includes(GROUP_BOARD_T5), true)
   assert.equal(resolved.activeWorktrees.includes(GROUP_OLD_PATH), false)
   assert.equal(resolved.hint, null)
 })
@@ -895,7 +925,7 @@ test('active group chat overrides a stale unrelated focused local repo, but a ne
   assert.equal(overridden.baseWorkspaces.includes('D:/code/tools/sample-local-repo'), false)
   assert.deepEqual(
     overridden.scopeRoots.slice().sort(),
-    [GROUP_APP_MASTER, GROUP_APP_T5, GROUP_APP_T7, GROUP_HELPER_T1].sort()
+    [GROUP_APP_MASTER, GROUP_APP_T5, GROUP_APP_T7, GROUP_BOARD_T5, GROUP_HELPER_T1, GROUP_OWNED_OLD].sort()
   )
 
   const freshLocal = { ...staleLocal, lastActivityAt: NOW }
@@ -980,10 +1010,12 @@ test('inactive group with old activity preserves a focused local workspace unles
     inventories: [inactive]
   })
   assert.equal(selected.groupName, GROUP_NAME)
-  assert.deepEqual(selected.scopeRoots, [
+  assert.deepEqual(selected.scopeRoots.slice().sort(), [
+    GROUP_APP_MASTER,
     GROUP_APP_T5,
-    GROUP_HELPER_T1,
     GROUP_APP_T7,
-    GROUP_APP_MASTER
-  ])
+    GROUP_BOARD_T5,
+    GROUP_HELPER_T1,
+    GROUP_OWNED_OLD
+  ].sort())
 })
