@@ -794,6 +794,7 @@ export default function activate(orca: OrcaWorkerApi, deps: RemoteWorkerDeps = {
   interface FocusedWorkspaceContext {
     workspaceId?: string
     displayName?: string
+    branch?: string
   }
 
   async function readFocusedWorkspaceContext(): Promise<FocusedWorkspaceContext> {
@@ -801,7 +802,8 @@ export default function activate(orca: OrcaWorkerApi, deps: RemoteWorkerDeps = {
       const context = await orca.host.call('workspace.readContext')
       return {
         workspaceId: typeof context?.workspaceId === 'string' ? context.workspaceId : undefined,
-        displayName: typeof context?.displayName === 'string' ? context.displayName : undefined
+        displayName: typeof context?.displayName === 'string' ? context.displayName : undefined,
+        branch: typeof context?.branch === 'string' ? context.branch : undefined
       }
     } catch {
       return {}
@@ -810,6 +812,15 @@ export default function activate(orca: OrcaWorkerApi, deps: RemoteWorkerDeps = {
 
   async function readFocusedWorkspaceId(): Promise<string | undefined> {
     return (await readFocusedWorkspaceContext()).workspaceId
+  }
+
+  function focusContextKey(context: FocusedWorkspaceContext | null | undefined): string {
+    if (!context) return 'none'
+    const workspaceId = typeof context.workspaceId === 'string' ? context.workspaceId : ''
+    const displayName = typeof context.displayName === 'string' ? context.displayName : ''
+    const branch = typeof context.branch === 'string' ? context.branch : ''
+    if (!workspaceId && !displayName && !branch) return 'none'
+    return `${workspaceId}|${displayName}|${branch}`
   }
 
   const PREVIEW_SETTING_KEYS = {
@@ -3722,20 +3733,62 @@ export default function activate(orca: OrcaWorkerApi, deps: RemoteWorkerDeps = {
 
   let postTimer: ReturnType<typeof setTimeout> | undefined
   let pendingFollow = false
-  const notify = (follow: boolean) => {
+  let pendingContextKey: string | undefined
+  const notify = (follow: boolean, contextKey?: string) => {
     if (follow) pendingFollow = true
+    if (contextKey) pendingContextKey = contextKey
     if (postTimer) return
     postTimer = setTimeout(() => {
       postTimer = undefined
       const followNow = pendingFollow
+      const contextKeyNow = pendingContextKey
       pendingFollow = false
-      orca.panels.post('meta.changed', followNow ? { follow: true } : {})
+      pendingContextKey = undefined
+      orca.panels.post(
+        'meta.changed',
+        followNow ? { follow: true, ...(contextKeyNow ? { contextKey: contextKeyNow } : {}) } : {}
+      )
     }, 150)
     const timer = postTimer as unknown as { unref?: () => void }
     if (timer && typeof timer.unref === 'function') timer.unref()
   }
+  function workspaceChangedContext(payload: unknown): FocusedWorkspaceContext | null | undefined {
+    if (!payload || typeof payload !== 'object') return undefined
+    const record = payload as Record<string, unknown>
+    let raw: unknown
+    if ('context' in record) raw = record.context
+    else if ('workspaceId' in record || 'displayName' in record || 'branch' in record) raw = record
+    else return undefined
+    if (raw === null) return null
+    if (!raw || typeof raw !== 'object') return undefined
+    const entry = raw as Record<string, unknown>
+    return {
+      workspaceId: typeof entry.workspaceId === 'string' ? entry.workspaceId : undefined,
+      displayName: typeof entry.displayName === 'string' ? entry.displayName : undefined,
+      branch: typeof entry.branch === 'string' ? entry.branch : undefined
+    }
+  }
+  let lastFocusedContextKey: string | undefined
+  void readFocusedWorkspaceContext().then((context) => {
+    if (lastFocusedContextKey === undefined) lastFocusedContextKey = focusContextKey(context)
+  })
   orca.events.on('workspace.created', () => notify(false))
   orca.events.on('workspace.removed', () => notify(false))
-  orca.events.on('workspace.changed', () => notify(true))
+  orca.events.on('workspace.changed', (payload) => {
+    const context = workspaceChangedContext(payload)
+    if (context !== undefined) {
+      const key = focusContextKey(context)
+      if (key === lastFocusedContextKey) return
+      lastFocusedContextKey = key
+      notify(true, key)
+      return
+    }
+    void readFocusedWorkspaceContext().then((current) => {
+      const key = focusContextKey(current)
+      if (key === lastFocusedContextKey) return
+      lastFocusedContextKey = key
+      notify(true, key)
+    })
+  })
   orca.events.on('agent.status.changed', () => notify(false))
 }

@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "git-graph",
   "name": "Git Graph",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "VSCode-style Source Control and Git Graph for Orca worktrees, local, SSH and remote.",
   "engines": {
     "orca": ">=1.4.259"

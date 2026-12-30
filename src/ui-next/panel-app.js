@@ -2300,9 +2300,6 @@
     })
     if (!expanded) return
     const sc = state.scCache.get(wt.id) || null
-    if (!state.scCache.has(wt.id) && !state.loading.has(wt.id) && wt.remoteDiscovered !== false) {
-      void runtime.loadSc(wt).then(() => runtime.notify())
-    }
     if (wt.hostId && wt.hostId !== 'local') {
       const text =
         'Remote helper (SSH): ' +

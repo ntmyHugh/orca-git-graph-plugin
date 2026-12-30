@@ -67,6 +67,8 @@
   let scanError = ''
   let hasLoadedOnce = false
   let graphScopePin = null
+  let lastHostContextKey
+  let focusCheckSeq = 0
 
   const rootEl = document.getElementById('root')
   const statusMain = document.getElementById('status-main')
@@ -276,7 +278,6 @@
     } else {
       collapsedSections.delete(wt.id)
       expandedSections.add(wt.id)
-      if (wt.remoteDiscovered !== false) void loadSc(wt, true).then(build)
       build()
     }
   }
@@ -560,10 +561,6 @@
     }
     section.appendChild(header)
     if (!isExpandedNow) return section
-
-    if (!sc && !loading.has(wt.id) && wt.remoteDiscovered !== false) {
-      void loadSc(wt).then(build)
-    }
 
     const body = el('div', 'wt-body')
     if (wt.hostId && wt.hostId !== 'local') {
@@ -1378,6 +1375,27 @@
     if (Date.now() < graphScopePin.until) return true
     graphScopePin = null
     return false
+  }
+
+  function focusContextKey(context) {
+    if (!context || typeof context !== 'object') return 'none'
+    const workspaceId = typeof context.workspaceId === 'string' ? context.workspaceId : ''
+    const displayName = typeof context.displayName === 'string' ? context.displayName : ''
+    const branch = typeof context.branch === 'string' ? context.branch : ''
+    if (!workspaceId && !displayName && !branch) return 'none'
+    return `${workspaceId}|${displayName}|${branch}`
+  }
+
+  async function readHostFocusContext() {
+    try {
+      if (!orca.host || typeof orca.host.call !== 'function') return undefined
+      const context = await orca.host.call('workspace.readContext', {})
+      if (context === null) return null
+      if (context && typeof context === 'object') return context
+      return undefined
+    } catch {
+      return undefined
+    }
   }
 
   async function pinScopeForGraphOpen() {
@@ -2219,9 +2237,9 @@
     scCache.clear()
   }
 
-  function beginScan(followNow) {
+  function beginScan(followNow, showScanning) {
     const epoch = ++scanEpoch
-    scanning = true
+    if (showScanning !== false || !hasLoadedOnce) scanning = true
     scanError = ''
     if (followNow && hasLoadedOnce) clearRowsForScan()
     build()
@@ -2236,7 +2254,8 @@
       if (followNow) beginScan(followNow)
       return refreshInFlight
     }
-    const epoch = beginScan(followNow)
+    const showScanning = followNow || Boolean(force) || !hasLoadedOnce
+    const epoch = beginScan(followNow, showScanning)
     const run = (async () => {
       try {
         const request = {}
@@ -2360,6 +2379,12 @@
         metaChangedTimer = undefined
       }
       if (pinned) return
+      const contextKey =
+        payload && typeof payload.contextKey === 'string' && payload.contextKey
+          ? payload.contextKey
+          : null
+      if (contextKey && contextKey === lastHostContextKey) return
+      if (contextKey) lastHostContextKey = contextKey
       void refresh(true)
       return
     }
@@ -2369,14 +2394,43 @@
       void refresh(false)
     }, 300)
   })
-  function handleFocusOrVisibilityLegacy() {
+  async function handleFocusOrVisibilityLegacy() {
     if (isGraphScopePinned()) return
     if (document.hidden || document.visibilityState === 'hidden') return
+    const seq = ++focusCheckSeq
+    const hostContext = await readHostFocusContext()
+    if (seq !== focusCheckSeq || hostContext === undefined) return
+    const key = focusContextKey(hostContext)
+    if (key === lastHostContextKey) return
+    lastHostContextKey = key
     void refresh(true)
   }
   try {
-    const workspaceSubscription = orca.on('workspace.changed', () => {
+    const workspaceSubscription = orca.on('workspace.changed', async (payload) => {
       if (isGraphScopePinned()) return
+      let context
+      if (payload && typeof payload === 'object' && 'context' in payload) {
+        context = payload.context
+      } else if (
+        payload &&
+        typeof payload === 'object' &&
+        ('workspaceId' in payload || 'displayName' in payload || 'branch' in payload)
+      ) {
+        context = payload
+      }
+      if (context !== undefined) {
+        const key = focusContextKey(context)
+        if (key === lastHostContextKey) return
+        lastHostContextKey = key
+        void refresh(true)
+        return
+      }
+      const seq = ++focusCheckSeq
+      const hostContext = await readHostFocusContext()
+      if (seq !== focusCheckSeq || hostContext === undefined) return
+      const key = focusContextKey(hostContext)
+      if (key === lastHostContextKey) return
+      lastHostContextKey = key
       void refresh(true)
     })
     void workspaceSubscription
@@ -2413,6 +2467,8 @@
 
   void (async () => {
     await loadPersistedUi()
+    const initialHostContext = await readHostFocusContext()
+    if (initialHostContext !== undefined) lastHostContextKey = focusContextKey(initialHostContext)
     await refresh(true)
   })()
 })()

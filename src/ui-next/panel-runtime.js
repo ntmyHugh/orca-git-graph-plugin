@@ -62,6 +62,8 @@
     let metaChangedTimer
     let scanEpoch = 0
     let graphScopePin = null
+    let lastHostContextKey
+    let focusCheckSeq = 0
     let disposed = false
     let themeSubscription = null
     let workspaceSubscription = null
@@ -80,6 +82,27 @@
       if (Date.now() < graphScopePin.until) return true
       graphScopePin = null
       return false
+    }
+
+    function focusContextKey(context) {
+      if (!context || typeof context !== 'object') return 'none'
+      const workspaceId = typeof context.workspaceId === 'string' ? context.workspaceId : ''
+      const displayName = typeof context.displayName === 'string' ? context.displayName : ''
+      const branch = typeof context.branch === 'string' ? context.branch : ''
+      if (!workspaceId && !displayName && !branch) return 'none'
+      return `${workspaceId}|${displayName}|${branch}`
+    }
+
+    async function readHostFocusContext() {
+      try {
+        if (!orca.host || typeof orca.host.call !== 'function') return undefined
+        const context = await orca.host.call('workspace.readContext', {})
+        if (context === null) return null
+        if (context && typeof context === 'object') return context
+        return undefined
+      } catch {
+        return undefined
+      }
     }
 
     async function pinScopeForGraphOpen() {
@@ -270,7 +293,6 @@
       } else {
         state.collapsedSections.delete(wt.id)
         state.expandedSections.add(wt.id)
-        if (wt.remoteDiscovered !== false) void loadSc(wt, true).then(() => notify())
         notify()
       }
     }
@@ -899,7 +921,8 @@
         if (followNow) beginScan(followNow)
         return refreshInFlight
       }
-      const epoch = beginScan(followNow)
+      const showScanning = followNow || Boolean(force) || !state.hasLoadedOnce
+      const epoch = beginScan(followNow, showScanning)
       const run = (async () => {
         try {
           const request = {}
@@ -1000,9 +1023,9 @@
       state.scCache.clear()
     }
 
-    function beginScan(followNow) {
+    function beginScan(followNow, showScanning) {
       const epoch = ++scanEpoch
-      state.scanning = true
+      if (showScanning !== false || !state.hasLoadedOnce) state.scanning = true
       state.scanError = ''
       if (followNow && state.hasLoadedOnce) clearRowsForScan()
       notify()
@@ -1077,6 +1100,12 @@
           metaChangedTimer = undefined
         }
         if (pinned) return
+        const contextKey =
+          payload && typeof payload.contextKey === 'string' && payload.contextKey
+            ? payload.contextKey
+          : null
+        if (contextKey && contextKey === lastHostContextKey) return
+        if (contextKey) lastHostContextKey = contextKey
         void refresh(true)
         return
       }
@@ -1087,17 +1116,46 @@
       }, 300)
     }
 
-    function handleWorkspaceChanged() {
+    async function handleWorkspaceChanged(payload) {
       if (disposed) return
       if (isGraphScopePinned()) return
+      let context
+      if (payload && typeof payload === 'object' && 'context' in payload) {
+        context = payload.context
+      } else if (
+        payload &&
+        typeof payload === 'object' &&
+        ('workspaceId' in payload || 'displayName' in payload || 'branch' in payload)
+      ) {
+        context = payload
+      }
+      if (context !== undefined) {
+        const key = focusContextKey(context)
+        if (key === lastHostContextKey) return
+        lastHostContextKey = key
+        void refresh(true)
+        return
+      }
+      const seq = ++focusCheckSeq
+      const hostContext = await readHostFocusContext()
+      if (disposed || seq !== focusCheckSeq || hostContext === undefined) return
+      const key = focusContextKey(hostContext)
+      if (key === lastHostContextKey) return
+      lastHostContextKey = key
       void refresh(true)
     }
 
-    function handleFocusOrVisibility() {
+    async function handleFocusOrVisibility() {
       if (disposed) return
       if (isGraphScopePinned()) return
       const documentRef = root.document
       if (documentRef && (documentRef.hidden || documentRef.visibilityState === 'hidden')) return
+      const seq = ++focusCheckSeq
+      const hostContext = await readHostFocusContext()
+      if (disposed || seq !== focusCheckSeq || hostContext === undefined) return
+      const key = focusContextKey(hostContext)
+      if (key === lastHostContextKey) return
+      lastHostContextKey = key
       void refresh(true)
     }
 
@@ -1134,6 +1192,8 @@
       }
       await loadPersistedUi()
       await loadPreviewConfig()
+      const initialHostContext = await readHostFocusContext()
+      if (initialHostContext !== undefined) lastHostContextKey = focusContextKey(initialHostContext)
       await refresh(true)
     }
 

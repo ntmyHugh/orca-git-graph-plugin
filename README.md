@@ -32,6 +32,25 @@ mapping Save when enabled) or the **Deploy helper** button; the manual
 [docs/remote-helper.md](docs/remote-helper.md). There is no built-in plugin
 self-updater—use Orca's plugin update command or the CLI manually.
 
+## Release notes — v0.1.2
+
+- **Collapse/expand is UI-only**: collapsing or expanding repository, worktree and
+  change-group rows (and **Collapse All**) updates only local UI and persisted collapsed
+  state; it issues no `meta.workspaces`/`sc.data` refresh, no worker scan request, and
+  shows no `Scanning repositories…` banner or loading state.
+- **Focused-context follow guards**: focus, visibility and `workspace.changed` follow
+  handlers compare a normalized focused-workspace context key (workspace id, display
+  name, branch); same-context churn—including clicks inside the Source Control panel,
+  terminal/agent status updates or repeated same-workspace events—is ignored, while a
+  real workspace/focus change still triggers an immediate scan and updates repositories.
+- **Silent background refresh**: non-follow `meta.changed` updates (agent status or
+  workspace-list churn) still refresh repository data but stay silent, without the
+  scanning banner or scanning empty state; initial load, real context changes and
+  manual refresh / **Refresh All** keep their scanning/loading feedback.
+- **Tests**: jsdom coverage for pure collapse/expand persistence, unchanged
+  focus/workspace events, changed-context scanning, silent background refresh and
+  cached section expansion (276 tests across 19 files).
+
 ## Release notes — v0.1.1
 
 - **Session and bot group-chat scope**: resolves member bots, group work items,
@@ -214,7 +233,7 @@ npm run build:graph-next  # Vite-build the live Git Graph editor to src/graph-ne
 npm run build             # all three builds
 orca plugin validate .    # validate manifest
 orca plugin check .       # validate + check custom editors/panels
-orca plugin test .        # Node test suite (273 tests / 19 files at time of writing)
+orca plugin test .        # Node test suite (276 tests / 19 files at time of writing)
 ```
 
 `orca plugin types .` regenerates typings in `.orca/types/`. Orca transpiles worker and

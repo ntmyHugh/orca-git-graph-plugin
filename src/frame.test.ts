@@ -1710,7 +1710,18 @@ test('Source Control commit, branch picker, menus, graph entry and focus follow 
   mock.calls.length = 0
   ;(wtRowByName(document, 'alpha')?.querySelector('.wt-chev') as HTMLElement).click()
   await waitFor(() => wtRowByName(document, 'alpha')?.classList.contains('expanded'), 'expand alpha main section')
-  await waitFor(() => mock.calls.some((call) => call.name === 'sc.data'), 'expand reloads sc.data')
+  await sleep(80)
+  assert.equal(
+    mock.calls.some((call) => call.name === 'sc.data'),
+    false,
+    'expanding a collapsed section uses cached data and does not refresh sc.data'
+  )
+  assert.equal(
+    mock.calls.some((call) => call.name === 'meta.workspaces'),
+    false,
+    'expanding a collapsed section does not rescan repositories'
+  )
+  assert.equal(document.querySelector('.empty-slot .scanning-state'), null)
 
   // Focus follow: meta.changed { follow: true } expands and tracks the new focused worktree.
   fixture.state.focused = 'w3'

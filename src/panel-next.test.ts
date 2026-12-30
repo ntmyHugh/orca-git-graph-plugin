@@ -519,6 +519,8 @@ test('SCM tree guides use depth*indent+base padding and stay left of chevrons/ic
   // Other dirty group reuses the same depth/guide geometry.
   ;(document.querySelector('.other-dirty-header') as HTMLElement).click()
   await waitFor(() => document.querySelector('.monaco-list-row[data-wt-id="w-other"]'), 'other dirty repo rendered')
+  // Collapse/expand itself is pure UI; an explicit refresh loads uncached other-group sc data.
+  await window.UINext.panelApp.getRuntime().refresh(false, true)
   await waitFor(
     () => Array.from(document.querySelectorAll('.monaco-list-row[data-wt-id="w-other"]')).some((r) => r.classList.contains('file-row')),
     'other dirty nested file rendered'
@@ -1739,6 +1741,8 @@ test('workspace/focus switch enters scanning state immediately, clears old rows 
     'sc.data': (input: any) => ({ repoKey: input.repoKey, path: input.path, branch: 'main', changes: [] })
   }
   const mock = createPanelMock({ handlers })
+  let hostContext: any = { workspaceId: 'w-alpha', branch: 'main', displayName: 'alpha', terminals: [] }
+  mock.orca.host.call = async (method: string) => (method === 'workspace.readContext' ? hostContext : {})
   const { window, document } = loadPanel('panel.html', mock)
   await waitFor(
     () => document.querySelector('.repo-row .repo-name')?.textContent === 'alpha',
@@ -1756,7 +1760,8 @@ test('workspace/focus switch enters scanning state immediately, clears old rows 
     })
   })
   const started = Date.now()
-  mock.emit('workspace.changed', {})
+  hostContext = { workspaceId: 'w-beta', branch: 'main', displayName: 'beta', terminals: [] }
+  mock.emit('workspace.changed', { context: hostContext })
   await waitFor(() => (document.querySelector('.empty-slot') as HTMLElement | null)?.dataset.state === 'scanning', 'scanning on workspace.changed')
   assert.ok(Date.now() - started < 250, 'workspace switch does not wait for the 300ms debounce')
   assert.equal(document.querySelector('.repo-row .repo-name'), null, 'old unrelated rows are cleared while scanning')
@@ -1775,7 +1780,8 @@ test('workspace/focus switch enters scanning state immediately, clears old rows 
     })
   })
   const followStarted = Date.now()
-  mock.emit('meta.changed', { follow: true })
+  hostContext = { workspaceId: 'w-gamma', branch: 'main', displayName: 'gamma', terminals: [] }
+  mock.emit('meta.changed', { follow: true, contextKey: 'w-gamma|gamma|main' })
   await waitFor(() => (document.querySelector('.empty-slot') as HTMLElement | null)?.dataset.state === 'scanning', 'scanning on meta.changed follow')
   assert.ok(Date.now() - followStarted < 250, 'follow meta.changed is not debounced')
   assert.equal(document.querySelector('.repo-row'), null)
@@ -1793,6 +1799,7 @@ test('workspace/focus switch enters scanning state immediately, clears old rows 
     })
   })
   Object.defineProperty(document, 'hidden', { configurable: true, value: false })
+  hostContext = { workspaceId: 'w-empty', branch: 'main', displayName: 'empty', terminals: [] }
   document.dispatchEvent(new window.Event('visibilitychange'))
   await waitFor(() => (document.querySelector('.empty-slot') as HTMLElement | null)?.dataset.state === 'scanning', 'scanning on visibilitychange')
   await waitFor(() => visibleCalls >= 1, 'visibility refresh requested')
@@ -1808,6 +1815,7 @@ test('workspace/focus switch enters scanning state immediately, clears old rows 
       resolveFocus = resolve
     })
   })
+  hostContext = { workspaceId: 'w-delta', branch: 'main', displayName: 'delta', terminals: [] }
   window.dispatchEvent(new window.Event('focus'))
   await waitFor(() => (document.querySelector('.empty-slot') as HTMLElement | null)?.dataset.state === 'scanning', 'scanning on window focus')
   await waitFor(() => focusCalls >= 1, 'focus refresh requested')
@@ -2191,4 +2199,222 @@ test('Source Control explicit session scope survives Git Graph open and workspac
   const metaCalls = mock.calls.filter((call) => call.name === 'meta.workspaces')
   assert.ok(metaCalls.length > 0)
   assert.ok(metaCalls.every((call) => call.input?.sessionKey === groupKey), 'all focus refreshes keep the explicit session key')
+})
+
+test('collapse and expand are pure UI/storage interactions with no repo or sc refresh and no scanning state', async () => {
+  const mock = createPanelMock({ handlers: singleRepoHandlers() })
+  mock.orca.host.call = async (method: string) =>
+    method === 'workspace.readContext'
+      ? { workspaceId: 'w1', branch: 'main', displayName: 'alpha', terminals: [] }
+      : {}
+  const { window, document } = loadPanel('panel.html', mock)
+  await waitFor(
+    () => document.querySelector('.monaco-list-row.file-row') && document.querySelector('.monaco-list-row.group-row'),
+    'initial expanded worktree loaded'
+  )
+  await waitFor(
+    () => mock.calls.some((call) => call.name === 'meta.workspaces') && mock.calls.some((call) => call.name === 'sc.data'),
+    'initial meta/sc loads complete'
+  )
+  mock.calls.length = 0
+
+  // Repo row collapse/expand: storage persists and no worker calls happen.
+  ;(document.querySelector('.monaco-list-row.repo-row') as HTMLElement).click()
+  await waitFor(() => document.querySelectorAll('.monaco-list-row.wt-row').length === 0, 'repo collapsed')
+  assert.ok(
+    ((mock.storage.get('sourceControl.collapsedRepos') as string[]) || []).includes('local::p1'),
+    'collapsed repo persisted'
+  )
+  await sleep(40)
+  assert.equal(mock.calls.some((call) => call.name === 'meta.workspaces' || call.name === 'sc.data'), false)
+  assert.equal(document.querySelector('.scanning-state'), null)
+  assert.equal((document.querySelector('.empty-slot') as HTMLElement | null)?.dataset.state, undefined)
+  ;(document.querySelector('.monaco-list-row.repo-row') as HTMLElement).click()
+  await waitFor(() => Boolean(document.querySelector('.monaco-list-row.wt-row')), 'repo expanded')
+  await sleep(40)
+  assert.deepEqual(
+    ((mock.storage.get('sourceControl.collapsedRepos') as string[]) || []).includes('local::p1'),
+    false,
+    'expanded repo removed from persisted collapsed list'
+  )
+  assert.equal(mock.calls.some((call) => call.name === 'meta.workspaces' || call.name === 'sc.data'), false)
+
+  // Worktree row collapse/expand uses cached changes and never reloads sc.data.
+  ;(document.querySelector('.monaco-list-row.wt-row .wt-chev') as HTMLElement).click()
+  await waitFor(
+    () => !(document.querySelector('.monaco-list-row.wt-row') as HTMLElement).classList.contains('expanded'),
+    'worktree collapsed'
+  )
+  ;(document.querySelector('.monaco-list-row.wt-row .wt-chev') as HTMLElement).click()
+  await waitFor(
+    () => (document.querySelector('.monaco-list-row.wt-row') as HTMLElement).classList.contains('expanded'),
+    'worktree expanded'
+  )
+  await sleep(40)
+  assert.equal(mock.calls.some((call) => call.name === 'meta.workspaces' || call.name === 'sc.data'), false)
+  assert.equal(document.querySelector('.scanning-state'), null)
+
+  // Change-group row collapse/expand is pure UI as well.
+  ;(document.querySelector('.monaco-list-row.group-row') as HTMLElement).click()
+  await waitFor(() => document.querySelectorAll('.monaco-list-row.file-row').length === 0, 'change group collapsed')
+  ;(document.querySelector('.monaco-list-row.group-row') as HTMLElement).click()
+  await waitFor(() => Boolean(document.querySelector('.monaco-list-row.file-row')), 'change group expanded')
+  await sleep(40)
+  assert.equal(mock.calls.some((call) => call.name === 'meta.workspaces' || call.name === 'sc.data'), false)
+  assert.equal(document.querySelector('.scanning-state'), null)
+
+  // Collapse All / Expand All buttons also do not trigger scans.
+  ;(document.getElementById('collapse-all') as HTMLElement).click()
+  await waitFor(() => document.querySelectorAll('.monaco-list-row.wt-row').length === 0, 'collapse all')
+  ;(document.getElementById('collapse-all') as HTMLElement).click()
+  await waitFor(() => Boolean(document.querySelector('.monaco-list-row.wt-row')), 'expand all')
+  await sleep(40)
+  assert.equal(mock.calls.some((call) => call.name === 'meta.workspaces' || call.name === 'sc.data'), false)
+  assert.equal(document.querySelector('.scanning-state'), null)
+
+  // Window focus / visibility events with unchanged context must not refresh.
+  window.dispatchEvent(new window.Event('focus'))
+  Object.defineProperty(document, 'hidden', { configurable: true, value: false })
+  document.dispatchEvent(new window.Event('visibilitychange'))
+  await sleep(80)
+  assert.equal(
+    mock.calls.some((call) => call.name === 'meta.workspaces' || call.name === 'sc.data'),
+    false,
+    'focus/visibility with unchanged focused workspace does not scan'
+  )
+  assert.equal(document.querySelector('.scanning-state'), null)
+})
+
+test('focus and workspace.changed events only refresh when the focused workspace context actually changes', async () => {
+  const makeRepo = (name: string, id: string) => ({
+    key: `local::${name}`,
+    projectId: name,
+    name,
+    hostId: 'local',
+    path: `D:/${name}`,
+    main: null,
+    worktrees: [
+      {
+        id,
+        name,
+        path: `D:/${name}`,
+        branch: 'main',
+        isMain: true,
+        isActive: true,
+        hostId: 'local',
+        state: null,
+        repoKey: `local::${name}`,
+        dirtyCount: 0
+      }
+    ]
+  })
+  const handlers: Record<string, (input: any) => unknown> = {
+    'meta.workspaces': () => ({ repos: [makeRepo('alpha', 'w-alpha')], focusedWorkspaceId: 'w-alpha' }),
+    'sc.data': (input: any) => ({ repoKey: input.repoKey, path: input.path, branch: 'main', changes: [] })
+  }
+  const mock = createPanelMock({ handlers })
+  let hostContext: any = { workspaceId: 'w-alpha', branch: 'main', displayName: 'alpha', terminals: [] }
+  mock.orca.host.call = async (method: string) => (method === 'workspace.readContext' ? hostContext : {})
+  const { window, document } = loadPanel('panel.html', mock)
+  await waitFor(() => document.querySelector('.repo-row .repo-name')?.textContent === 'alpha', 'alpha rendered')
+  mock.calls.length = 0
+  const unchangedContext = { workspaceId: 'w-alpha', branch: 'main', displayName: 'alpha', terminals: [] }
+  mock.emit('workspace.changed', { context: unchangedContext })
+  window.dispatchEvent(new window.Event('focus'))
+  document.dispatchEvent(new window.Event('visibilitychange'))
+  await sleep(80)
+  assert.equal(mock.calls.some((call) => call.name === 'meta.workspaces'), false, 'same context events are ignored')
+  assert.equal(document.querySelector('.scanning-state'), null)
+
+  let resolveNext: (value: any) => void = () => {}
+  let calls = 0
+  mock.handlers.set('meta.workspaces', () => {
+    calls += 1
+    return new Promise((resolve) => {
+      resolveNext = resolve
+    })
+  })
+  hostContext = { workspaceId: 'w-beta', branch: 'main', displayName: 'beta', terminals: [] }
+  mock.emit('workspace.changed', { context: hostContext })
+  await waitFor(() => (document.querySelector('.empty-slot') as HTMLElement | null)?.dataset.state === 'scanning', 'changed context scans')
+  await waitFor(() => calls >= 1, 'changed context refresh requested')
+  resolveNext({ repos: [makeRepo('beta', 'w-beta')], focusedWorkspaceId: 'w-beta' })
+  await waitFor(() => document.querySelector('.repo-row .repo-name')?.textContent === 'beta', 'beta rendered')
+
+  // A later real focus change via host readContext also refreshes.
+  let resolveFocus: (value: any) => void = () => {}
+  let focusCalls = 0
+  mock.handlers.set('meta.workspaces', () => {
+    focusCalls += 1
+    return new Promise((resolve) => {
+      resolveFocus = resolve
+    })
+  })
+  hostContext = { workspaceId: 'w-gamma', branch: 'main', displayName: 'gamma', terminals: [] }
+  window.dispatchEvent(new window.Event('focus'))
+  await waitFor(() => (document.querySelector('.empty-slot') as HTMLElement | null)?.dataset.state === 'scanning', 'changed host focus scans')
+  await waitFor(() => focusCalls >= 1, 'focus refresh requested')
+  resolveFocus({ repos: [makeRepo('gamma', 'w-gamma')], focusedWorkspaceId: 'w-gamma' })
+  await waitFor(() => document.querySelector('.repo-row .repo-name')?.textContent === 'gamma', 'gamma rendered')
+})
+
+test('background meta.changed refresh stays silent without scanning banner while rows are visible', async () => {
+  const makeRepo = (name: string, id: string) => ({
+    key: `local::${name}`,
+    projectId: name,
+    name,
+    hostId: 'local',
+    path: `D:/${name}`,
+    main: null,
+    worktrees: [
+      {
+        id,
+        name,
+        path: `D:/${name}`,
+        branch: 'main',
+        isMain: true,
+        isActive: true,
+        hostId: 'local',
+        state: null,
+        repoKey: `local::${name}`,
+        dirtyCount: 0
+      }
+    ]
+  })
+  let nextRepo = makeRepo('alpha', 'w-alpha')
+  let resolveMeta: (value: any) => void = () => {}
+  let metaCalls = 0
+  const mock = createPanelMock({
+    handlers: {
+      'meta.workspaces': () => {
+        metaCalls += 1
+        if (metaCalls === 1) return { repos: [nextRepo], focusedWorkspaceId: nextRepo.worktrees[0].id }
+        return new Promise((resolve) => {
+          resolveMeta = resolve
+        })
+      },
+      'sc.data': (input: any) => ({ repoKey: input.repoKey, path: input.path, branch: 'main', changes: [] })
+    }
+  })
+  mock.orca.host.call = async (method: string) =>
+    method === 'workspace.readContext'
+      ? { workspaceId: 'w-alpha', branch: 'main', displayName: 'alpha', terminals: [] }
+      : {}
+  const { document } = loadPanel('panel.html', mock)
+  await waitFor(() => document.querySelector('.repo-row .repo-name')?.textContent === 'alpha', 'alpha rendered')
+  mock.emit('meta.changed', {})
+  await waitFor(() => metaCalls >= 2, 'background refresh requested')
+  assert.equal(
+    (document.querySelector('.empty-slot') as HTMLElement | null)?.dataset.state,
+    undefined,
+    'no scanning empty-state while rows visible'
+  )
+  assert.equal(document.querySelector('.scanning-banner'), null, 'no scanning banner for background refresh')
+  assert.equal(document.querySelector('.scanning-state'), null)
+  assert.equal(document.querySelector('.is-scanning'), null)
+  nextRepo = makeRepo('beta', 'w-beta')
+  resolveMeta({ repos: [nextRepo], focusedWorkspaceId: 'w-beta' })
+  await waitFor(() => document.querySelector('.repo-row .repo-name')?.textContent === 'beta', 'beta updated silently')
+  assert.equal(document.querySelector('.scanning-banner'), null)
+  assert.equal(document.querySelector('.scanning-state'), null)
 })
